@@ -3,7 +3,24 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SignalK-Web-Tracker</title>
+
+  <!-- {{VESSEL_NAME}} / {{SITE_DESCRIPTION}} are substituted server-side at
+       startup (see renderIndex in src/server.js) from the VESSEL_NAME and
+       SITE_DESCRIPTION env vars. They must be filled by the server, not read
+       raw — link unfurlers and search crawlers use these static tags and do not
+       run app.js. -->
+  <title>{{VESSEL_NAME}}</title>
+  <meta name="description" content="{{SITE_DESCRIPTION}}" />
+
+  <!-- Open Graph — the title/description shown when the link is shared in
+       iMessage, WhatsApp, Slack, etc. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="{{VESSEL_NAME}}" />
+  <meta property="og:description" content="{{SITE_DESCRIPTION}}" />
+  <meta property="og:site_name" content="{{VESSEL_NAME}}" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="{{VESSEL_NAME}}" />
+  <meta name="twitter:description" content="{{SITE_DESCRIPTION}}" />
 
   <!-- MapLibre GL JS from CDN. WebGL renderer for vector tiles. -->
   <link
@@ -41,7 +58,7 @@
     </div>
 
     <div class="panel-head">
-      <h1 id="vessel-name">SignalK-Web-Tracker</h1>
+      <h1 id="vessel-name">{{VESSEL_NAME}}</h1>
       <div class="vessel-miles" id="vessel-miles" hidden></div>
     </div>
 

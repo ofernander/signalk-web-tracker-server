@@ -29,12 +29,23 @@ function optionalInt(name, fallback) {
   return n;
 }
 
+// Name shown as the heading in the web UI, the page <title>, and link-preview
+// (Open Graph) tags. Defined ahead of the config object so siteDescription can
+// fall back to it.
+const vesselName = process.env.VESSEL_NAME || 'SignalK-Web-Tracker';
+
 const config = {
   // HMAC signing key shared with the boat plugin. No default — must be set.
   sharedKey: required('SHARED_KEY'),
 
   // Name shown as the heading in the web UI.
-  vesselName: process.env.VESSEL_NAME || 'SignalK-Web-Tracker',
+  vesselName,
+
+  // Meta/Open Graph description — the sentence search engines and link
+  // unfurlers (iMessage, WhatsApp, …) show under the title. Without this, Google
+  // auto-generates a snippet by scraping whatever page text it finds. Override
+  // with SITE_DESCRIPTION; otherwise derived from the vessel name.
+  siteDescription: process.env.SITE_DESCRIPTION || `Live position tracking for ${vesselName}.`,
 
   // Port the container listens on (plain HTTP; TLS is terminated by the proxy).
   port: optionalInt('PORT', 8080),

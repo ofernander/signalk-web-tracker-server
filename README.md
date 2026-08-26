@@ -37,7 +37,8 @@ All via `.env`. See `.env.example` for the full list.
 | Variable | Default | Notes |
 |---|---|---|
 | `SHARED_KEY` | — | Required. Server exits if unset. |
-| `VESSEL_NAME` | `SignalK-Web-Tracker` | Map heading and page title. |
+| `VESSEL_NAME` | `SignalK-Web-Tracker` | Map heading, page `<title>`, and link-preview title. |
+| `SITE_DESCRIPTION` | `Live position tracking for <VESSEL_NAME>.` | Meta/Open Graph description — the sentence shown under the title in search results and link previews. |
 | `PORT` | `8080` | Inside the container. |
 | `TIMESTAMP_WINDOW_SEC` | `300` | Replay window for ingest. |
 | `INGEST_RATE_MAX` | `60` | Per client IP, per window. |
