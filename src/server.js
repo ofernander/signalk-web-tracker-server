@@ -17,6 +17,7 @@
 
 const express = require('express');
 const path = require('node:path');
+const fs = require('node:fs');
 
 const config = require('./config');
 const db = require('./db');
@@ -24,10 +25,36 @@ const ingestHandler = require('./ingest');
 const makeLogHandler = require('./ingestLog');
 const trackHandler = require('./api');
 
+/** Escape a string for safe interpolation into HTML text and attribute values. */
+function escapeHtml(s) {
+  return String(s)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/**
+ * Read public/index.html once and substitute the {{VESSEL_NAME}} and
+ * {{SITE_DESCRIPTION}} tokens from config. Done at startup (both values are
+ * fixed for the process lifetime) so the entry page carries the real vessel
+ * name in its <title> and og: tags — link unfurlers and search crawlers read
+ * those static tags and never run app.js.
+ */
+function renderIndex() {
+  const file = path.join(__dirname, '..', 'public', 'index.html');
+  const raw = fs.readFileSync(file, 'utf8');
+  return raw
+    .replaceAll('{{VESSEL_NAME}}', escapeHtml(config.vesselName))
+    .replaceAll('{{SITE_DESCRIPTION}}', escapeHtml(config.siteDescription));
+}
+
 function start() {
   db.init();
 
   const app = express();
+  const indexHtml = renderIndex();
 
   // Trust the reverse proxy so req.ip reflects the real client, not the proxy.
   app.set('trust proxy', true);
@@ -69,8 +96,15 @@ function start() {
     fallthrough: false
   }));
 
-  // Static map UI.
-  app.use(express.static(path.join(__dirname, '..', 'public')));
+  // Entry page: served from the pre-rendered HTML so the vessel name is baked
+  // into <title> and the og: tags. Registered before express.static, which is
+  // told not to serve its own (raw, un-substituted) index.html.
+  app.get(['/', '/index.html'], (req, res) => {
+    res.type('html').send(indexHtml);
+  });
+
+  // Static map UI (assets only — index handled above).
+  app.use(express.static(path.join(__dirname, '..', 'public'), { index: false }));
 
   // Basic health check for the proxy / container orchestration.
   app.get('/healthz', (req, res) => res.json({ ok: true, points: db.getCount() }));
