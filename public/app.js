@@ -47,8 +47,16 @@ map.addControl(new maplibregl.AttributionControl({ compact: true }));
 // The live-position buoy. A DOM element positioned by MapLibre — the only
 // marker that isn't drawn on the GL canvas.
 let vesselMarker = null;
-let hasFitOnce = false;
+let hasFitOnce = false;   // whole-extent framing; re-armed on each range change
+let initialView = true;   // the very first draw centers on the latest position
 let styleReady = false;
+
+// First-load intro (see drawTrack): the map opens on a wide overview centered
+// on the boat — enough to show where in the world it is — then animates in to
+// the working zoom. The user can zoom out to the whole track afterward.
+const OVERVIEW_ZOOM = 5;         // wide "where am I" view shown first
+const INITIAL_ZOOM = 9;          // zoom the intro settles on
+const INTRO_DURATION_MS = 2200;  // overview -> INITIAL_ZOOM animation length
 
 // The most recent points array from the server. Point features carry only an
 // index into this; the popup looks the real object up here. Keeps nested env
@@ -753,6 +761,15 @@ function collapseCoincident(points) {
 }
 
 /**
+ * Fade the map in. Idempotent — the map starts hidden (opacity 0) and this adds
+ * the class that reveals it, called at the first positioned frame so the [0,0]
+ * default is never shown. Safe to call more than once.
+ */
+function revealMap() {
+  map.getContainer().classList.add('is-ready');
+}
+
+/**
  * Push the whole track to the map. Unlike the old Leaflet version there is no
  * incremental append and no drawn-count bookkeeping: setData replaces the
  * source's contents outright, so a track that grows, shrinks, or is wiped
@@ -779,8 +796,26 @@ function drawTrack(points) {
       .addTo(map);
   }
 
-  // Fit to the whole route once on first load, then leave the user's view alone.
-  if (!hasFitOnce && points.length > 0) {
+  if (initialView && drawn.length > 0) {
+    // First page load: a quick zoom-in intro. Open on a wide overview centered
+    // on the boat (regional "where am I" context), then animate in to the
+    // working zoom. Fitting the whole track instead zooms out so far, as a
+    // voyage grows, that the current position needs a manual pan to find — and
+    // the live location is what you open the page to see. Same center
+    // throughout, so flyTo reads as a straight zoom-in. Range framing (below)
+    // still fits the whole extent. flyTo respects prefers-reduced-motion: those
+    // users get an instant jump to INITIAL_ZOOM instead of the animation.
+    //
+    // The map is kept hidden (see #map CSS) until this jumpTo positions it, so
+    // the first visible frame is the overview above the boat — never the [0,0]
+    // default the map is created on. Reveal AFTER jumpTo, BEFORE flyTo.
+    map.jumpTo({ center: here, zoom: OVERVIEW_ZOOM });
+    revealMap();
+    map.flyTo({ center: here, zoom: INITIAL_ZOOM, duration: INTRO_DURATION_MS });
+    initialView = false;
+    hasFitOnce = true; // this draw is handled — don't also fit-bounds
+  } else if (!hasFitOnce && points.length > 0) {
+    // A new date range is a new extent worth framing whole.
     const bounds = points.reduce(
       (b, p) => b.extend([p.lon, p.lat]),
       new maplibregl.LngLatBounds([points[0].lon, points[0].lat], [points[0].lon, points[0].lat])
@@ -807,6 +842,7 @@ function render(data) {
     el.vesselMiles.hidden = true;
     el.range.hidden = true;
     el.exportBtn.hidden = true;
+    revealMap(); // no position to fly to — show the map rather than a blank page
     return;
   }
 
@@ -823,6 +859,7 @@ function render(data) {
     el.fixAge.textContent = '';
     el.vesselMiles.hidden = true;
     el.exportBtn.hidden = true;
+    revealMap(); // empty selection: keep the map visible (already revealed on load)
     return;
   }
 

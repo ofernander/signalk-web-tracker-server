@@ -41,6 +41,14 @@ html, body {
   position: absolute;
   inset: 0;
   z-index: 1;
+  /* Hidden until the first positioned frame (see revealMap / drawTrack). The
+     map is created centered on [0,0] (the Gulf of Guinea) and would otherwise
+     flash that default world view before the vessel position lands. */
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+#map.is-ready {
+  opacity: 1;
 }
 
 /* ---- Side panel: a brass-edged chart plate over the map ---- */
