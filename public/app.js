@@ -13,7 +13,10 @@
 
 const POLL_MS = 60 * 1000;                 // refresh cadence
 
-const BASEMAP_STYLE = 'https://tiles.openwaters.io/seamap/style.json';
+// ?unit= (ft | m | fm) switches the chart's depths. Set server-side from the
+// DEPTH_UNIT env var onto #map.
+const DEPTH_UNIT = document.getElementById('map').dataset.depthUnit;
+const BASEMAP_STYLE = `https://tiles.openwaters.io/seamap/style.json?unit=${encodeURIComponent(DEPTH_UNIT)}`;
 
 // Used only if the hosted chart style can't be fetched: bare water in Seamap's
 // own background colour, so the track still has something to draw on.

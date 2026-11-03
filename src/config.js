@@ -29,6 +29,17 @@ function optionalInt(name, fallback) {
   return n;
 }
 
+function optionalOneOf(name, allowed, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = raw.trim();
+  if (!allowed.includes(value)) {
+    console.error(`FATAL: environment variable ${name} must be one of ${allowed.join(', ')}, got "${raw}".`);
+    process.exit(1);
+  }
+  return value;
+}
+
 // Name shown as the heading in the web UI, the page <title>, and link-preview
 // (Open Graph) tags. Defined ahead of the config object so siteDescription can
 // fall back to it.
@@ -46,6 +57,10 @@ const config = {
   // auto-generates a snippet by scraping whatever page text it finds. Override
   // with SITE_DESCRIPTION; otherwise derived from the vessel name.
   siteDescription: process.env.SITE_DESCRIPTION || `Live position tracking for ${vesselName}.`,
+
+  // Depth units on the chart: feet, metres or fathoms. Passed to the Seamap
+  // style as ?unit=, which switches depth shading, contours and soundings.
+  depthUnit: optionalOneOf('DEPTH_UNIT', ['ft', 'm', 'fm'], 'ft'),
 
   // Port the container listens on (plain HTTP; TLS is terminated by the proxy).
   port: optionalInt('PORT', 8080),

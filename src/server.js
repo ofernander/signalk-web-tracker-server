@@ -36,18 +36,19 @@ function escapeHtml(s) {
 }
 
 /**
- * Read public/index.html once and substitute the {{VESSEL_NAME}} and
- * {{SITE_DESCRIPTION}} tokens from config. Done at startup (both values are
- * fixed for the process lifetime) so the entry page carries the real vessel
- * name in its <title> and og: tags — link unfurlers and search crawlers read
- * those static tags and never run app.js.
+ * Read public/index.html once and substitute the {{VESSEL_NAME}},
+ * {{SITE_DESCRIPTION}} and {{DEPTH_UNIT}} tokens from config. Done at startup
+ * (all are fixed for the process lifetime) so the entry page carries the real
+ * vessel name in its <title> and og: tags — link unfurlers and search crawlers
+ * read those static tags and never run app.js.
  */
 function renderIndex() {
   const file = path.join(__dirname, '..', 'public', 'index.html');
   const raw = fs.readFileSync(file, 'utf8');
   return raw
     .replaceAll('{{VESSEL_NAME}}', escapeHtml(config.vesselName))
-    .replaceAll('{{SITE_DESCRIPTION}}', escapeHtml(config.siteDescription));
+    .replaceAll('{{SITE_DESCRIPTION}}', escapeHtml(config.siteDescription))
+    .replaceAll('{{DEPTH_UNIT}}', escapeHtml(config.depthUnit));
 }
 
 function start() {

@@ -30,7 +30,10 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="map" aria-label="Map showing the vessel's route"></div>
+  <!-- data-depth-unit is filled server-side from DEPTH_UNIT; app.js passes it
+       to the chart style. -->
+  <div id="map" aria-label="Map showing the vessel's route"
+       data-depth-unit="{{DEPTH_UNIT}}"></div>
 
   <!-- Small floating GitHub link back to the project (plugin) repo,
        bottom-center of the map. Logo only; the aria-label names it. -->
