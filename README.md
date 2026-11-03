@@ -179,6 +179,19 @@ curl http://localhost:8080/healthz
 
 `points` is the total row count, ignoring any date filtering.
 
+## Map
+The map uses the [Open Waters Seamap](https://openwaters.io/charts/seamap/)
+style — base map, bathymetry and seamarks in one hosted style, no API key. If
+the style can't be fetched, the track still draws on a plain water background.
+
+Seamap tiles and style are CC BY 4.0 (© Open Waters: Seamap), built on
+OpenStreetMap data (© OpenStreetMap contributors, ODbL) with VersaTiles,
+Mapterhorn and Seascape. The full credits are in the map's ⓘ attribution
+control.
+
+Not for navigation: seamarks are crowd-sourced and depths are not reduced to a
+chart datum.
+
 ## Data
 SQLite at `data/web-tracker-server.db`
 

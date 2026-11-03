@@ -3,28 +3,32 @@
    Fetches /api/track, draws the route + live position on a MapLibre
    map, and polls for updates. Read-only; no writes ever happen here.
 
-   Basemap: custom style (public/map_style.json) — a Maputnik fork of OSM
-   Liberty, repointed at OpenFreeMap's tiles/sprites/glyphs. No API key.
-   Overlay: OpenSeaMap seamarks — buoys, lights, anchorages, traffic
-   separation schemes. The seamarks are what make this read as a chart;
-   the basemap underneath has almost no marine detail.
+   Basemap: Open Waters Seamap (openwaters.io/charts/seamap) — one hosted style
+   carrying the base map, bathymetry and nautical chart symbology (buoys,
+   lights, traffic separation schemes). No API key. CC BY 4.0; the style
+   supplies its own attribution.
    ============================================================ */
 
 'use strict';
 
 const POLL_MS = 60 * 1000;                 // refresh cadence
 
-const BASEMAP_STYLE = '/map_style.json';
-const SEAMARK_TILES = 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png';
+const BASEMAP_STYLE = 'https://tiles.openwaters.io/seamap/style.json';
+
+// Used only if the hosted chart style can't be fetched: bare water in Seamap's
+// own background colour, so the track still has something to draw on.
+const FALLBACK_STYLE = {
+  version: 8,
+  sources: {},
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#e9f7ff' } }]
+};
 
 // Source/layer ids. MapLibre addresses everything by string id.
 const SRC_ROUTE = 'route';
 const SRC_POINTS = 'points';
-const SRC_SEAMARK = 'seamark';
 const SRC_LOGS = 'logs';
 const LYR_ROUTE = 'route-line';
 const LYR_POINTS = 'point-circles';
-const LYR_SEAMARK = 'seamark-tiles';
 const LYR_LOGS = 'log-circles';
 
 // --- map setup ---
@@ -38,9 +42,23 @@ const map = new maplibregl.Map({
   attributionControl: false
 });
 
+// The chart style is hosted by a third party. If it fails to load, 'load' never
+// fires, the track layers are never added, and the map never fades in. Swap to
+// the fallback so the route still draws. Only errors before 'style.load' mean
+// the style itself failed — tile errors (e.g. empty elevation tiles over open
+// ocean 404) arrive after it, and the listener is gone by then so MapLibre's
+// default console logging of those resumes.
+function onStyleError(e) {
+  console.error('[map] chart style failed to load, using fallback', e.error);
+  map.off('error', onStyleError);
+  map.setStyle(FALLBACK_STYLE);
+}
+map.on('error', onStyleError);
+map.once('style.load', () => map.off('error', onStyleError));
+
 map.addControl(new maplibregl.NavigationControl(), 'top-left');
 // Collapsed attribution: a compact ⓘ button, bottom-right, that expands on
-// click. Keeps the required OSM / OpenSeaMap / OpenFreeMap credits reachable
+// click. Keeps the required OSM / Open Waters credits reachable
 // without the always-open bar taking a strip of the map.
 map.addControl(new maplibregl.AttributionControl({ compact: true }));
 
@@ -603,23 +621,6 @@ function snapToRoute(lon, lat, routePoints) {
 // Sources and layers can only be added once the style document has loaded.
 
 map.on('load', () => {
-  // Seamark raster overlay: buoys, lights, anchorages, traffic separation.
-  // Transparent PNGs over the basemap. The source has no data below z7.
-  map.addSource(SRC_SEAMARK, {
-    type: 'raster',
-    tiles: [SEAMARK_TILES],
-    tileSize: 256,
-    minzoom: 7,
-    maxzoom: 17,
-    attribution: '&copy; <a href="https://www.openseamap.org/">OpenSeaMap</a> contributors'
-  });
-  map.addLayer({
-    id: LYR_SEAMARK,
-    type: 'raster',
-    source: SRC_SEAMARK,
-    paint: { 'raster-opacity': 0.8 }
-  });
-
   map.addSource(SRC_ROUTE, {
     type: 'geojson',
     data: routeGeoJSON([])
@@ -630,7 +631,7 @@ map.on('load', () => {
     source: SRC_ROUTE,
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: {
-      'line-color': '#2e6f8e',
+      'line-color': '#0b2b3a',
       'line-width': 3,
       'line-opacity': 0.9
     }
@@ -645,10 +646,10 @@ map.on('load', () => {
     type: 'circle',
     source: SRC_POINTS,
     paint: {
-      'circle-radius': 5,
-      'circle-color': '#2e6f8e',
-      'circle-opacity': 0.9,
-      'circle-stroke-width': 1,
+      'circle-radius': 4,
+      'circle-color': '#ffffff',
+      'circle-opacity': 0.95,
+      'circle-stroke-width': 2,
       'circle-stroke-color': '#0b2b3a'
     }
   });
@@ -700,7 +701,7 @@ map.on('load', () => {
       'circle-color': '#c9a227',
       'circle-opacity': 0.95,
       'circle-stroke-width': 2,
-      'circle-stroke-color': '#eae3d2'
+      'circle-stroke-color': '#0b2b3a'
     }
   });
 
