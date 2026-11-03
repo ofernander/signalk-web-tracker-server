@@ -7,6 +7,9 @@ plugin.
 - Public facing server with terminal access and basic web hosting knowledge
 - Docker and Docker Compose
 
+Or, without a server of your own: a shared web host whose control panel can run
+Node.js apps — see [Shared hosting (cPanel)](#shared-hosting-cpanel).
+
 ## Install
 ```bash
 git clone https://github.com/ofernander/signalk-web-tracker-server.git
@@ -31,6 +34,41 @@ docker compose up -d --build
 `mkdir -p data` first, or Docker creates it root-owned. The container publishes
 to host port 8080.
 
+## Shared hosting (cPanel)
+Docker is the recommended install. If you only have a shared web host, it can
+still run here provided its cPanel has **Setup Node.js App** (CloudLinux's
+Node.js Selector — check your plan, not every one includes it) and offers
+**Node.js 22.13 or newer**. Older versions won't start: the built-in SQLite
+needs 22.13. There is no build step and the only dependency is Express.
+
+Not yet tested on a real shared host — reports welcome.
+
+1. Create a subdomain (e.g. `tracker.example.com`) in cPanel. Install at the
+   root of a domain or subdomain rather than a sub-folder like
+   `example.com/tracker`.
+2. Upload this repo to a folder in your home directory (e.g. `~/tracker`) with
+   File Manager, FTP, or cPanel's Git Version Control. Keep it outside
+   `public_html`.
+3. In **Setup Node.js App**, create an application:
+   - Node.js version: 22.13 or newer
+   - Application mode: Production
+   - Application root: the folder from step 2
+   - Application URL: the subdomain from step 1
+   - Application startup file: `src/server.js`
+4. Add environment variables in the same screen: at least `SHARED_KEY` and
+   `VESSEL_NAME`. Everything in the [Configuration](#configuration) table works
+   here; skip `PORT`, the host assigns it.
+5. Click **Run NPM Install**, then **Start App** (or **Restart**).
+6. Open `https://tracker.example.com/healthz` — it should return
+   `{ "ok": true, ... }`.
+
+Track data and log photos are written to `data/` inside the application root,
+so that folder must be writable by your account (it is by default). Back it up
+like any other site files.
+
+After changing environment variables or uploading new code, restart the app
+from the same screen.
+
 ## Configuration
 All via `.env`. See `.env.example` for the full list.
 
@@ -39,20 +77,65 @@ All via `.env`. See `.env.example` for the full list.
 | `SHARED_KEY` | — | Required. Server exits if unset. |
 | `VESSEL_NAME` | `SignalK-Web-Tracker` | Map heading, page `<title>`, and link-preview title. |
 | `SITE_DESCRIPTION` | `Live position tracking for <VESSEL_NAME>.` | Meta/Open Graph description — the sentence shown under the title in search results and link previews. |
+| `DEPTH_UNIT` | `ft` | Chart depths: `ft`, `m`, or `fm` (fathoms). |
 | `PORT` | `8080` | Inside the container. |
 | `TIMESTAMP_WINDOW_SEC` | `300` | Replay window for ingest. |
 | `INGEST_RATE_MAX` | `60` | Per client IP, per window. |
 | `INGEST_RATE_WINDOW_SEC` | `60` | |
 | `DB_PATH` | `data/web-tracker-server.db` | 
+| `GUEST_PASSWORD_ENABLED` | `false` | Put the track behind a password. See [Privacy and logins](#privacy-and-logins). |
+| `GUEST_PASSWORD` | — | Required when `GUEST_PASSWORD_ENABLED=true`. |
+| `EDITOR_PASSWORD` | — | Editor login. Empty = off. At least 12 characters. |
+
+## Privacy and logins
+By default the map is public. Two optional passwords change that:
+
+- **Guest password** (`GUEST_PASSWORD_ENABLED=true` + `GUEST_PASSWORD`): the
+  page asks for the password before showing anything. The track, logs, and
+  photos are refused without it, and the page title and link previews say
+  "Vessel tracker" instead of the vessel name. Share the password with the
+  people who should see the boat. A login lasts 30 days.
+- **Editor password** (`EDITOR_PASSWORD`): a lock icon appears next to the
+  GitHub link (top-right on phones and tablets); log in there as the editor.
+  When the guest password is on, the editor password also works in the guest
+  popup. A login lasts 7 days.
+
+### Direct edits
+
+Logged in as the editor, you edit the track and logs from the map:
+
+- **Logs:** the **+** chip, or a click on empty map, starts a new log at that
+  spot with the boat's latest readings. A log's reader has **Edit** and
+  **Delete**. While the form is open, a click on a track point moves the log
+  there and back-dates it to that fix; a click anywhere else (a hike ashore)
+  moves it and keeps the time. Untick *Include boat readings* to leave them
+  off. Photos are resized in the browser before upload.
+- **Points:** a point's popup has **Delete point** and **Add points after**
+  (click the map to draw positions into the gap, then Done). With the date
+  range narrowed, **Delete N points in range** clears that span; logs stay.
+
+Edits write to the same storage as the boat, and the last write wins: if the
+boat re-publishes a log you edited, its version replaces yours.
+
+Logging in sets a signed, HttpOnly cookie — no password is stored in the
+browser. To log everyone out, change the password and restart: existing
+logins for that password stop working. Five wrong passwords from one address
+lock it out for 15 minutes.
+
+Use HTTPS (your reverse proxy or host provides it), or the password crosses the
+network in the clear. `/healthz` stays public; it only reports a point count.
 
 ## API
-
-Three routes. One authenticated write, two public reads.
 
 | Route | Auth | Purpose |
 |---|---|---|
 | `POST /api/ingest` | HMAC | Boat pushes a batch of points |
-| `GET /api/track` | none | Whole track as JSON, for the map |
+| `POST /api/ingest/log` | HMAC | noon-log pushes a log entry with photos |
+| `GET /api/track` | guest password, if on | Whole track as JSON, for the map |
+| `GET /photos/<file>` | guest password, if on | Log photos |
+| `GET /api/session` | none | Who this browser is logged in as |
+| `POST /api/login` | none | `{ password }` → session cookie |
+| `POST /api/logout` | none | Clears the session cookie |
 | `GET /healthz` | none | Liveness |
 
 ### `POST /api/ingest`

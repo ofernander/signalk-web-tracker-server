@@ -942,6 +942,392 @@ html, body {
   fill: currentColor;
 }
 
+/* ---- Lock tab: editor login, beside the repo tab ---- */
+/* Same round chip as .repo-tab, but a <button>, so reset the button defaults.
+   Brass when logged in as editor, showing the open lock. */
+.lock-tab {
+  left: 54px;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* display: inline-flex from .repo-tab would otherwise defeat the hidden attribute. */
+.lock-tab[hidden] { display: none; }
+
+.lock-tab .lock-open { display: none; }
+.lock-tab.is-editor .lock-open { display: block; }
+.lock-tab.is-editor .lock-closed { display: none; }
+
+.lock-tab.is-editor {
+  color: var(--brass);
+  border-color: var(--brass);
+}
+
+/* At the docked-card breakpoint the panel covers the bottom edge, so the lock
+   moves to the top-right corner, which is clear there (zoom controls are
+   top-left, attribution bottom-right). Same breakpoint as the panel queries
+   above and MOBILE_QUERY in app.js. */
+@media (max-width: 1200px) {
+  .lock-tab {
+    top: 12px;
+    right: 12px;
+    bottom: auto;
+    left: auto;
+  }
+}
+
+/* ---- Login ---- */
+/* Shares the .modal card. The input and button follow the export picker's
+   look: paper ground, brass on focus/hover. */
+.login-input {
+  display: block;
+  width: 100%;
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--deep);
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--paper-dim);
+  border-radius: 3px;
+  padding: 9px 11px;
+}
+
+.login-input:focus {
+  outline: none;
+  border-color: var(--brass);
+  background: #fff;
+}
+
+.login-error {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  color: var(--buoy);
+}
+
+.login-submit {
+  margin-top: 12px;
+  width: 100%;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--paper);
+  background: var(--deep);
+  border: 1px solid var(--deep);
+  border-radius: 3px;
+  padding: 9px;
+  cursor: pointer;
+}
+
+.login-submit:hover {
+  border-color: var(--brass);
+}
+
+/* ---- Editor (editor.js, loaded only for the editor login) ---- */
+/* "+ Add Log Entry": the round chip stretched to a pill for its label. Beside
+   the lock on desktop, under it at the docked breakpoint. */
+.ed-add-tab {
+  left: 96px;
+  width: auto;
+  gap: 6px;
+  padding: 0 14px 0 10px;
+  border-radius: 17px;
+  font-family: inherit;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (max-width: 1200px) {
+  .ed-add-tab {
+    top: 54px;
+    right: 12px;
+    bottom: auto;
+    left: auto;
+  }
+}
+
+.ed-range-delete {
+  color: var(--buoy);
+}
+
+.ed-range-delete:hover {
+  border-color: var(--buoy);
+  color: var(--buoy);
+}
+
+.ed-btn {
+  font-family: inherit;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--deep);
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--paper-dim);
+  border-radius: 3px;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+
+.ed-btn:hover {
+  border-color: var(--brass);
+  background: #fff;
+}
+
+.ed-primary {
+  color: var(--paper);
+  background: var(--deep);
+  border-color: var(--deep);
+}
+
+.ed-primary:hover {
+  background: var(--deep);
+}
+
+.ed-danger {
+  color: var(--buoy);
+}
+
+.ed-danger:hover {
+  border-color: var(--buoy);
+}
+
+/* Action row under a point popup or a log in the log modal. */
+.ed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--paper-dim);
+}
+
+/* Add-points mode: a floating bar. Bottom-centre on desktop (the top bar is
+   up there), top-centre at the docked breakpoint (the panel is down there). */
+.ed-bar {
+  position: fixed;
+  z-index: 1500;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px;
+  background: var(--paper);
+  border-top: 2px solid var(--brass);
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.ed-bar[hidden] { display: none; }
+
+.ed-bar-text {
+  font-size: 0.75rem;
+  color: var(--hull);
+  margin-right: 4px;
+}
+
+@media (max-width: 1200px) {
+  .ed-bar {
+    top: 12px;
+    bottom: auto;
+  }
+}
+
+/* Log form: a side panel, not a modal, so the map stays live for picking the
+   log's position. Above the info panel (z 1000), below modals (z 2000). */
+.ed-panel {
+  position: fixed;
+  z-index: 1500;
+  top: 12px;
+  right: 12px;
+  width: 340px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  background: var(--paper);
+  border-top: 2px solid var(--brass);
+  border-radius: 4px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  padding: 16px 18px;
+}
+
+.ed-panel[hidden] { display: none; }
+
+/* At the docked breakpoint it's a bottom sheet over the info panel, short
+   enough to leave map above it to click. */
+@media (max-width: 1200px) {
+  .ed-panel {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-height: 60vh;
+    border-radius: 12px 12px 0 0;
+  }
+}
+
+.ed-panel-head {
+  padding-right: 36px;
+  margin-bottom: 12px;
+}
+
+.ed-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ed-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--hull);
+}
+
+.ed-field input,
+.ed-field textarea {
+  font-family: inherit;
+  font-size: 0.85rem;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--deep);
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--paper-dim);
+  border-radius: 3px;
+  padding: 6px 8px;
+}
+
+.ed-field input:focus,
+.ed-field textarea:focus {
+  outline: none;
+  border-color: var(--brass);
+  background: #fff;
+}
+
+.ed-field textarea {
+  resize: vertical;
+  line-height: 1.4;
+}
+
+.ed-latlon {
+  display: flex;
+  gap: 6px;
+}
+
+.ed-latlon input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ed-hint {
+  margin: 0;
+  font-size: 0.68rem;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--hull);
+  opacity: 0.8;
+  line-height: 1.35;
+}
+
+.ed-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--deep);
+  cursor: pointer;
+}
+
+.ed-readings {
+  margin-top: -8px;
+}
+
+.ed-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ed-photo {
+  position: relative;
+}
+
+.ed-photo img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--paper-dim);
+}
+
+.ed-photo-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 0.9rem;
+  line-height: 1;
+  color: var(--paper);
+  background: var(--deep);
+  border: 1px solid var(--paper);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.ed-photo-remove:hover {
+  background: var(--buoy);
+}
+
+/* The file input is clicked through its label, styled as a button. */
+.ed-file {
+  align-self: flex-start;
+}
+
+.ed-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.ed-form-actions .login-submit {
+  margin-top: 0;
+}
+
+.ed-form-actions .modal-cancel {
+  margin-top: 6px;
+}
+
+.ed-form-actions .login-submit:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* The log's position while the form is open. Draggable. */
+.ed-draft-marker {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--brass);
+  border: 3px solid var(--deep);
+  box-shadow: 0 0 0 2px var(--paper), 0 2px 8px rgba(0, 0, 0, 0.4);
+  cursor: grab;
+}
+
 /* ---- Accessibility floors ---- */
 :focus-visible {
   outline: 2px solid var(--brass);

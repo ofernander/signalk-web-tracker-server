@@ -130,3 +130,5 @@ module.exports = handler;
 // Shared with the log ingest route so a flood on either counts against the same
 // per-IP budget.
 module.exports.rateLimited = rateLimited;
+// Point validation, reused by direct edits (edit.js).
+module.exports.normalizePoint = normalizePoint;

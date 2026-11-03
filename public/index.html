@@ -30,7 +30,10 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="map" aria-label="Map showing the vessel's route"></div>
+  <!-- data-depth-unit is filled server-side from DEPTH_UNIT; app.js passes it
+       to the chart style. -->
+  <div id="map" aria-label="Map showing the vessel's route"
+       data-depth-unit="{{DEPTH_UNIT}}"></div>
 
   <!-- Small floating GitHub link back to the project (plugin) repo,
        bottom-center of the map. Logo only; the aria-label names it. -->
@@ -40,6 +43,21 @@
       <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/>
     </svg>
   </a>
+
+  <!-- Editor login, next to the repo link. Shown only when the server has an
+       editor password. Closed lock = log in; open lock = logged in as editor,
+       click to log out. -->
+  <button type="button" class="repo-tab lock-tab" id="lock-tab"
+          aria-label="Editor login" title="Editor login" hidden>
+    <svg class="lock-closed" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+      <path d="M4.75 7V5a3.25 3.25 0 0 1 6.5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <rect x="3" y="7" width="10" height="7.5" rx="1.5"/>
+    </svg>
+    <svg class="lock-open" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+      <path d="M4.75 7V5a3.25 3.25 0 0 1 6.3-1.1" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <rect x="3" y="7" width="10" height="7.5" rx="1.5"/>
+    </svg>
+  </button>
 
   <aside id="panel" aria-live="polite">
     <!-- Tap target for the mobile collapse. Hidden on desktop, where the panel
@@ -137,6 +155,24 @@
       <button type="button" class="log-modal-close" id="log-close" aria-label="Close">&times;</button>
       <div class="log-modal-body" id="log-modal-body"></div>
     </div>
+  </div>
+
+  <!-- Login. Opens on load when the track is behind the guest password (and
+       can't be dismissed then — there is nothing to show without it), or from
+       the lock icon for the editor. One form for both: the server decides the
+       role from the password. -->
+  <div class="modal" id="login-modal" hidden>
+    <div class="modal-backdrop" id="login-backdrop"></div>
+    <form class="modal-card" id="login-form" role="dialog" aria-modal="true"
+          aria-labelledby="login-title" novalidate>
+      <h2 class="modal-title" id="login-title">Password required</h2>
+      <p class="modal-sub" id="login-sub"></p>
+      <input type="password" class="login-input" id="login-password"
+             autocomplete="current-password" aria-label="Password" />
+      <p class="login-error" id="login-error" role="alert" hidden></p>
+      <button type="submit" class="login-submit">Log in</button>
+      <button type="button" class="modal-cancel" id="login-cancel">Cancel</button>
+    </form>
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>

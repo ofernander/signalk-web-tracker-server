@@ -7,7 +7,6 @@ package-lock.json
 ._*
 *~
 *.log
-
-# Never commit secrets or the sqlite bind mount
 .env
 data/
+docker-compose.override.yml

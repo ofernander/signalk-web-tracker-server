@@ -118,11 +118,14 @@ function init() {
 /**
  * Ingest a batch of points from the boat.
  * @param {Array<{id:number, ts:string, lat:number, lon:number, env:Array}>} points
+ * @param {{ snap?: boolean }} [opts] snap: false stores coordinates as given.
+ *   Direct edits pass it — points added to fill a gap sit mid-track, and the
+ *   snap measures against the NEWEST stored point, not their neighbours.
  * @returns {{ accepted: number, stored: number }}
  *   accepted = highest boat-side id seen in the batch (advances boat watermark)
  *   stored   = number of rows actually inserted (excludes deduped replays)
  */
-function ingestBatch(points) {
+function ingestBatch(points, { snap = true } = {}) {
   let accepted = 0;
   let stored = 0;
 
@@ -143,7 +146,7 @@ function ingestBatch(points) {
       // threshold, snap its coordinates onto that prior position. The row is
       // still stored (timestamp + env preserved) — only the coordinates
       // collapse, so a stationary boat makes one dot and adds zero distance.
-      if (anchor && threshold > 0) {
+      if (snap && anchor && threshold > 0) {
         const moved = haversineMeters(anchor.lat, anchor.lon, lat, lon);
         if (moved < threshold) {
           lat = anchor.lat;
@@ -269,22 +272,16 @@ function upsertLog(log, filenames) {
   }
 }
 
-/**
- * All logs, oldest first, with photo filenames attached.
- */
-function getLogs() {
-  const rows = db.prepare(`
-    SELECT uuid, timestamp, latitude, longitude, voyage_name, log_text, env,
-           distance_since_last, total_distance
-    FROM logs
-    ORDER BY timestamp ASC
-  `).all();
+const LOG_COLUMNS = `uuid, timestamp, latitude, longitude, voyage_name, log_text, env,
+                     distance_since_last, total_distance`;
 
-  const photoStmt = db.prepare(
+/** A logs row in the shape the API serves, photo filenames attached in order. */
+function rowToLog(r) {
+  const photos = db.prepare(
     `SELECT filename FROM log_photos WHERE log_uuid = ? ORDER BY seq ASC`
-  );
+  ).all(r.uuid).map(p => p.filename);
 
-  return rows.map(r => ({
+  return {
     uuid: r.uuid,
     ts: r.timestamp,
     lat: r.latitude,
@@ -296,8 +293,62 @@ function getLogs() {
       sinceLast: r.distance_since_last,
       total: r.total_distance
     },
-    photos: photoStmt.all(r.uuid).map(p => p.filename)
-  }));
+    photos
+  };
+}
+
+/**
+ * All logs, oldest first, with photo filenames attached.
+ */
+function getLogs() {
+  return db.prepare(`SELECT ${LOG_COLUMNS} FROM logs ORDER BY timestamp ASC`)
+    .all()
+    .map(rowToLog);
+}
+
+/** One log by uuid, same shape as getLogs() entries, or null. */
+function getLog(uuid) {
+  const row = db.prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE uuid = ?`).get(uuid);
+  return row ? rowToLog(row) : null;
+}
+
+/**
+ * Delete a log and its photo rows. log_photos' ON DELETE CASCADE is not relied
+ * on — sqlite only enforces foreign keys when PRAGMA foreign_keys is on.
+ * @returns {{ deleted: boolean, filenames: string[] }} the caller removes the files
+ */
+function deleteLog(uuid) {
+  db.exec('BEGIN');
+  try {
+    const filenames = getExistingPhotos(uuid);
+    deletePhotosStmt.run(uuid);
+    const result = db.prepare(`DELETE FROM logs WHERE uuid = ?`).run(uuid);
+    db.exec('COMMIT');
+    return { deleted: Number(result.changes) > 0, filenames };
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+/** Delete every point with from <= timestamp <= to. Returns how many went. */
+function deletePoints(from, to) {
+  const result = db.prepare(
+    `DELETE FROM points WHERE timestamp BETWEEN ? AND ?`
+  ).run(from, to);
+  return Number(result.changes);
+}
+
+function hasPointAt(ts) {
+  return Boolean(db.prepare(`SELECT 1 FROM points WHERE timestamp = ?`).get(ts));
+}
+
+/** Timestamp of the first point after ts, or null if ts is the last. */
+function getNextPointTs(ts) {
+  const row = db.prepare(
+    `SELECT timestamp FROM points WHERE timestamp > ? ORDER BY timestamp ASC LIMIT 1`
+  ).get(ts);
+  return row ? row.timestamp : null;
 }
 
 /**
@@ -319,5 +370,6 @@ function close() {
 
 module.exports = {
   init, ingestBatch, getTrack, getCount, close,
-  upsertLog, getLogs, getExistingPhotos
+  upsertLog, getLogs, getLog, getExistingPhotos, deleteLog,
+  deletePoints, hasPointAt, getNextPointTs
 };

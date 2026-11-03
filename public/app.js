@@ -13,7 +13,10 @@
 
 const POLL_MS = 60 * 1000;                 // refresh cadence
 
-const BASEMAP_STYLE = 'https://tiles.openwaters.io/seamap/style.json';
+// ?unit= (ft | m | fm) switches the chart's depths. Set server-side from the
+// DEPTH_UNIT env var onto #map.
+const DEPTH_UNIT = document.getElementById('map').dataset.depthUnit;
+const BASEMAP_STYLE = `https://tiles.openwaters.io/seamap/style.json?unit=${encodeURIComponent(DEPTH_UNIT)}`;
 
 // Used only if the hosted chart style can't be fetched: bare water in Seamap's
 // own background colour, so the track still has something to draw on.
@@ -93,6 +96,13 @@ let drawnPoints = [];
 let allLogs = [];
 let currentLogs = [];
 
+// Set by editor.js once an editor logs in (see loadEditor); null for everyone
+// else. app.js calls into it at a few hook points — the point popup, the log
+// modal, after each render — and skips its own map clicks while editor.picking
+// is true. editor.js runs in this script's global scope and uses its functions
+// and state (map, refresh, drawnPoints, ...) directly.
+let editor = null;
+
 const el = {
   vesselName: document.getElementById('vessel-name'),
   vesselMiles: document.getElementById('vessel-miles'),
@@ -113,7 +123,16 @@ const el = {
   logModal: document.getElementById('log-modal'),
   logBackdrop: document.getElementById('log-backdrop'),
   logClose: document.getElementById('log-close'),
-  logModalBody: document.getElementById('log-modal-body')
+  logModalBody: document.getElementById('log-modal-body'),
+  lockTab: document.getElementById('lock-tab'),
+  loginModal: document.getElementById('login-modal'),
+  loginBackdrop: document.getElementById('login-backdrop'),
+  loginForm: document.getElementById('login-form'),
+  loginTitle: document.getElementById('login-title'),
+  loginSub: document.getElementById('login-sub'),
+  loginPassword: document.getElementById('login-password'),
+  loginError: document.getElementById('login-error'),
+  loginCancel: document.getElementById('login-cancel')
 };
 
 const panel = document.getElementById('panel');
@@ -322,14 +341,14 @@ function buildLogPopup(log) {
     gallery.className = 'lp-photos';
     for (const name of log.photos) {
       const img = document.createElement('img');
-      img.src = `/photos/${name}`;
+      img.src = `photos/${name}`;
       img.alt = '';
       img.loading = 'lazy';
       // Click a thumbnail to view it full-size. The thumbnail already points
-      // at the full image (/photos/<name>); CSS only sizes it down, so the
+      // at the full image (photos/<name>); CSS only sizes it down, so the
       // overlay shows the same URL at natural size — no second fetch.
       img.classList.add('lp-photo--clickable');
-      const fullUrl = `/photos/${name}`;
+      const fullUrl = `photos/${name}`;
       img.addEventListener('click', () => openPhotoOverlay(fullUrl));
       gallery.appendChild(img);
     }
@@ -658,6 +677,9 @@ map.on('load', () => {
   // Hit-testing queries rendered features at the cursor, so nothing can sit
   // "on top of" a point and swallow the click.
   map.on('click', LYR_POINTS, (e) => {
+    // While the editor is placing something, a click on a point is a pick, not
+    // a request for its popup (editor.js handles it).
+    if (editor && editor.picking) return;
     const feature = e.features && e.features[0];
     if (!feature) return;
 
@@ -672,10 +694,12 @@ map.on('load', () => {
     const point = drawnPoints[feature.properties.idx];
     if (!point) return;
 
-    new maplibregl.Popup({ closeButton: true, maxWidth: 'none' })
+    const content = buildPopup(point);
+    const popup = new maplibregl.Popup({ closeButton: true, maxWidth: 'none' })
       .setLngLat([point.lon, point.lat])
-      .setDOMContent(buildPopup(point))
+      .setDOMContent(content)
       .addTo(map);
+    if (editor) editor.pointPopup(content, point, popup);
   });
 
   map.on('mouseenter', LYR_POINTS, () => {
@@ -706,6 +730,7 @@ map.on('load', () => {
   });
 
   map.on('click', LYR_LOGS, (e) => {
+    if (editor && editor.picking) return;
     const feature = e.features && e.features[0];
     if (!feature) return;
     const log = currentLogs[feature.properties.idx];
@@ -747,15 +772,18 @@ map.on('load', () => {
  * rows at one lat/lon. This is a DRAW-ONLY transform: it keeps the last row of
  * each run (latest env/timestamp wins in the popup) and never touches
  * currentPoints, so export and the point count stay full-resolution.
+ *
+ * Each drawn point carries runStart, the timestamp of the first row in its run,
+ * so deleting the dot can delete every row it stands for.
  */
 function collapseCoincident(points) {
   const out = [];
   for (const p of points) {
     const prev = out[out.length - 1];
     if (prev && prev.lat === p.lat && prev.lon === p.lon) {
-      out[out.length - 1] = p; // same spot — keep the newer reading
+      out[out.length - 1] = { ...p, runStart: prev.runStart }; // same spot — keep the newer reading
     } else {
-      out.push(p);
+      out.push({ ...p, runStart: p.ts });
     }
   }
   return out;
@@ -826,6 +854,24 @@ function drawTrack(points) {
   }
 }
 
+/**
+ * Empty the map's track layers and drop the vessel marker. drawTrack only runs
+ * when there is something to draw, so without this a track emptied by the
+ * editor (or a range with nothing in it) would leave the old line on screen.
+ */
+function clearTrack() {
+  drawnPoints = [];
+  if (styleReady) {
+    map.getSource(SRC_ROUTE).setData(routeGeoJSON([]));
+    map.getSource(SRC_POINTS).setData(pointsGeoJSON([]));
+    map.getSource(SRC_LOGS).setData(logsGeoJSON([], []));
+  }
+  if (vesselMarker) {
+    vesselMarker.remove();
+    vesselMarker = null;
+  }
+}
+
 function render(data) {
   allPoints = data.points || [];
   allLogs = data.logs || [];
@@ -843,7 +889,9 @@ function render(data) {
     el.vesselMiles.hidden = true;
     el.range.hidden = true;
     el.exportBtn.hidden = true;
+    clearTrack();
     revealMap(); // no position to fly to — show the map rather than a blank page
+    if (editor) editor.afterRender();
     return;
   }
 
@@ -860,7 +908,9 @@ function render(data) {
     el.fixAge.textContent = '';
     el.vesselMiles.hidden = true;
     el.exportBtn.hidden = true;
+    clearTrack();
     revealMap(); // empty selection: keep the map visible (already revealed on load)
+    if (editor) editor.afterRender();
     return;
   }
 
@@ -882,12 +932,15 @@ function render(data) {
   const nm = Math.round(totalNm(currentPoints));
   el.vesselMiles.textContent = `${nm.toLocaleString()} nm`;
   el.vesselMiles.hidden = false;
+
+  if (editor) editor.afterRender();
 }
 
 // --- panel collapse (mobile only) ---
 // Wide desktop has room for the whole panel as a top bar; anything 1200px and
 // below uses the docked card, which collapses. The breakpoint is duplicated
-// from the CSS (the two @media queries) — if one moves, move all three.
+// from the CSS (the panel's two @media queries and the lock tab's) — if one
+// moves, move all four.
 const MOBILE_QUERY = window.matchMedia('(max-width: 1200px)');
 
 function setCollapsed(collapsed) {
@@ -948,7 +1001,7 @@ syncControlOffset();
 // --- export ---
 // Everything below serializes currentPoints — the FILTERED view. What you see
 // on the map is what lands in the file. No server round trip: the client
-// already holds every point, and /api/track is public anyway.
+// already holds every point.
 
 // XML text escaping. The vessel name and env labels come from boat-side config,
 // so they are operator-controlled, not hostile — but they land inside markup
@@ -1171,6 +1224,7 @@ document.addEventListener('keydown', (e) => {
 function openLogModal(log) {
   el.logModalBody.innerHTML = '';
   el.logModalBody.appendChild(buildLogPopup(log));
+  if (editor) editor.logModal(el.logModalBody, log);
   // Scroll to the top in case a previous, longer log left it scrolled down.
   el.logModalBody.scrollTop = 0;
   el.logModal.hidden = false;
@@ -1230,6 +1284,129 @@ function closePhotoOverlay() {
   }
 }
 
+// --- login ---
+// The server holds the session in an HttpOnly cookie this script can't read;
+// api/session reports what it grants. Two ways in: the track answers 401 when
+// it is behind the guest password (login is then required and can't be
+// dismissed), or the lock icon opens it for the editor.
+
+// Headers every state-changing request must carry — the server's requireFetch
+// rejects anything without them, which is what stops cross-site form posts.
+const FETCH_HEADERS = { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' };
+
+let session = { role: null, guestRequired: false, editorEnabled: false };
+let loginRequired = false;
+
+async function loadSession() {
+  try {
+    const res = await fetch('api/session', { cache: 'no-store' });
+    if (res.ok) session = await res.json();
+  } catch {
+    // Offline: refresh() surfaces that through the server-error box.
+  }
+  syncLockTab();
+  if (session.role === 'editor') loadEditor();
+}
+
+// The editing UI lives in editor.js and is only fetched once an editor has
+// logged in, so viewers never download it. The server enforces the role on
+// every edit; this is only about not shipping the UI to people who can't use it.
+function loadEditor() {
+  if (document.getElementById('editor-script')) return;
+  const script = document.createElement('script');
+  script.id = 'editor-script';
+  script.src = 'editor.js';
+  document.body.appendChild(script);
+}
+
+function syncLockTab() {
+  const isEditor = session.role === 'editor';
+  const label = isEditor ? 'Log out of editor' : 'Editor login';
+  el.lockTab.hidden = !session.editorEnabled;
+  el.lockTab.classList.toggle('is-editor', isEditor);
+  el.lockTab.setAttribute('aria-label', label);
+  el.lockTab.title = label;
+}
+
+function openLogin(required) {
+  if (!el.loginModal.hidden) {
+    // Already open (the user may be mid-typing when a poll gets a 401): only
+    // tighten it to required, never reset what they've entered.
+    if (required) {
+      loginRequired = true;
+      el.loginCancel.hidden = true;
+    }
+    return;
+  }
+  loginRequired = required;
+  el.loginTitle.textContent = required ? 'Private track' : 'Editor login';
+  el.loginSub.textContent = required
+    ? 'Enter Guest Password.'
+    : 'Log in to edit the track and logs.';
+  el.loginCancel.hidden = required;
+  el.loginError.hidden = true;
+  el.loginPassword.value = '';
+  el.loginModal.hidden = false;
+  el.loginPassword.focus();
+}
+
+function closeLogin() {
+  if (loginRequired) return; // nothing to show behind it
+  el.loginModal.hidden = true;
+}
+
+async function submitLogin(e) {
+  e.preventDefault();
+  let res;
+  try {
+    res = await fetch('api/login', {
+      method: 'POST',
+      headers: FETCH_HEADERS,
+      body: JSON.stringify({ password: el.loginPassword.value })
+    });
+  } catch {
+    res = null;
+  }
+
+  if (res && res.status === 204) {
+    loginRequired = false;
+    el.loginModal.hidden = true;
+    await loadSession();
+    refresh();
+    return;
+  }
+
+  el.loginError.textContent = !res
+    ? 'Could not reach the server.'
+    : res.status === 429
+      ? 'Too many attempts. Try again in 15 minutes.'
+      : 'Wrong password.';
+  el.loginError.hidden = false;
+  el.loginPassword.select();
+}
+
+async function logout() {
+  try {
+    await fetch('api/logout', { method: 'POST', headers: FETCH_HEADERS, body: '{}' });
+  } catch {
+    return; // still logged in; nothing changed
+  }
+  // Start clean: the track already in memory would otherwise stay drawn behind
+  // the guest login. The reload re-runs the normal session check.
+  location.reload();
+}
+
+el.lockTab.addEventListener('click', () => {
+  if (session.role === 'editor') logout();
+  else openLogin(false);
+});
+el.loginForm.addEventListener('submit', submitLogin);
+el.loginCancel.addEventListener('click', closeLogin);
+el.loginBackdrop.addEventListener('click', closeLogin);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !el.loginModal.hidden) closeLogin();
+});
+
 // --- fetch loop ---
 
 // One failed poll is normal — a phone changing towers, a wifi blip. Two in a
@@ -1239,7 +1416,17 @@ let consecutiveFails = 0;
 
 async function refresh() {
   try {
-    const res = await fetch('/api/track', { cache: 'no-store' });
+    // Relative, like photos/ above, so the app also works when a proxy serves
+    // it under a sub-path (example.com/tracker/) rather than at the root.
+    const res = await fetch('api/track', { cache: 'no-store' });
+    if (res.status === 401) {
+      // Behind the guest password and not (or no longer) logged in. The server
+      // answered, so this is not an outage.
+      consecutiveFails = 0;
+      el.serverError.hidden = true;
+      openLogin(true);
+      return;
+    }
     if (!res.ok) throw new Error(`server returned ${res.status}`);
     const data = await res.json();
     consecutiveFails = 0;
@@ -1252,5 +1439,6 @@ async function refresh() {
 }
 
 readRangeFromURL();
+loadSession();
 refresh();
 setInterval(refresh, POLL_MS);
