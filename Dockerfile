@@ -1,5 +1,5 @@
 # signalk-web-tracker server
-# Node 24 = current Active LTS (2026), well past the 22.5 floor node:sqlite needs.
+# Node 24 = current Active LTS (2026), well past the 22.13 floor node:sqlite needs.
 # slim (Debian) rather than alpine to avoid musl edge cases with the built-in
 # sqlite; still small.
 FROM node:24-slim

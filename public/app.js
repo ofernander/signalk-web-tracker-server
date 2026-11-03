@@ -325,14 +325,14 @@ function buildLogPopup(log) {
     gallery.className = 'lp-photos';
     for (const name of log.photos) {
       const img = document.createElement('img');
-      img.src = `/photos/${name}`;
+      img.src = `photos/${name}`;
       img.alt = '';
       img.loading = 'lazy';
       // Click a thumbnail to view it full-size. The thumbnail already points
-      // at the full image (/photos/<name>); CSS only sizes it down, so the
+      // at the full image (photos/<name>); CSS only sizes it down, so the
       // overlay shows the same URL at natural size — no second fetch.
       img.classList.add('lp-photo--clickable');
-      const fullUrl = `/photos/${name}`;
+      const fullUrl = `photos/${name}`;
       img.addEventListener('click', () => openPhotoOverlay(fullUrl));
       gallery.appendChild(img);
     }
@@ -1242,7 +1242,9 @@ let consecutiveFails = 0;
 
 async function refresh() {
   try {
-    const res = await fetch('/api/track', { cache: 'no-store' });
+    // Relative, like photos/ above, so the app also works when a proxy serves
+    // it under a sub-path (example.com/tracker/) rather than at the root.
+    const res = await fetch('api/track', { cache: 'no-store' });
     if (!res.ok) throw new Error(`server returned ${res.status}`);
     const data = await res.json();
     consecutiveFails = 0;

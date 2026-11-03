@@ -7,6 +7,9 @@ plugin.
 - Public facing server with terminal access and basic web hosting knowledge
 - Docker and Docker Compose
 
+Or, without a server of your own: a shared web host whose control panel can run
+Node.js apps — see [Shared hosting (cPanel)](#shared-hosting-cpanel).
+
 ## Install
 ```bash
 git clone https://github.com/ofernander/signalk-web-tracker-server.git
@@ -30,6 +33,41 @@ docker compose up -d --build
 
 `mkdir -p data` first, or Docker creates it root-owned. The container publishes
 to host port 8080.
+
+## Shared hosting (cPanel)
+Docker is the recommended install. If you only have a shared web host, it can
+still run here provided its cPanel has **Setup Node.js App** (CloudLinux's
+Node.js Selector — check your plan, not every one includes it) and offers
+**Node.js 22.13 or newer**. Older versions won't start: the built-in SQLite
+needs 22.13. There is no build step and the only dependency is Express.
+
+Not yet tested on a real shared host — reports welcome.
+
+1. Create a subdomain (e.g. `tracker.example.com`) in cPanel. Install at the
+   root of a domain or subdomain rather than a sub-folder like
+   `example.com/tracker`.
+2. Upload this repo to a folder in your home directory (e.g. `~/tracker`) with
+   File Manager, FTP, or cPanel's Git Version Control. Keep it outside
+   `public_html`.
+3. In **Setup Node.js App**, create an application:
+   - Node.js version: 22.13 or newer
+   - Application mode: Production
+   - Application root: the folder from step 2
+   - Application URL: the subdomain from step 1
+   - Application startup file: `src/server.js`
+4. Add environment variables in the same screen: at least `SHARED_KEY` and
+   `VESSEL_NAME`. Everything in the [Configuration](#configuration) table works
+   here; skip `PORT`, the host assigns it.
+5. Click **Run NPM Install**, then **Start App** (or **Restart**).
+6. Open `https://tracker.example.com/healthz` — it should return
+   `{ "ok": true, ... }`.
+
+Track data and log photos are written to `data/` inside the application root,
+so that folder must be writable by your account (it is by default). Back it up
+like any other site files.
+
+After changing environment variables or uploading new code, restart the app
+from the same screen.
 
 ## Configuration
 All via `.env`. See `.env.example` for the full list.
