@@ -83,15 +83,42 @@ All via `.env`. See `.env.example` for the full list.
 | `INGEST_RATE_MAX` | `60` | Per client IP, per window. |
 | `INGEST_RATE_WINDOW_SEC` | `60` | |
 | `DB_PATH` | `data/web-tracker-server.db` | 
+| `GUEST_PASSWORD_ENABLED` | `false` | Put the track behind a password. See [Privacy and logins](#privacy-and-logins). |
+| `GUEST_PASSWORD` | — | Required when `GUEST_PASSWORD_ENABLED=true`. |
+| `EDITOR_PASSWORD` | — | Editor login. Empty = off. At least 12 characters. |
+
+## Privacy and logins
+By default the map is public. Two optional passwords change that:
+
+- **Guest password** (`GUEST_PASSWORD_ENABLED=true` + `GUEST_PASSWORD`): the
+  page asks for the password before showing anything. The track, logs, and
+  photos are refused without it, and the page title and link previews say
+  "Vessel tracker" instead of the vessel name. Share the password with the
+  people who should see the boat. A login lasts 30 days.
+- **Editor password** (`EDITOR_PASSWORD`): a lock icon appears next to the
+  GitHub link (top-right on phones and tablets); log in there as the editor.
+  When the guest password is on, the editor password also works in the guest
+  popup. A login lasts 7 days.
+
+Logging in sets a signed, HttpOnly cookie — no password is stored in the
+browser. To log everyone out, change the password and restart: existing
+logins for that password stop working. Five wrong passwords from one address
+lock it out for 15 minutes.
+
+Use HTTPS (your reverse proxy or host provides it), or the password crosses the
+network in the clear. `/healthz` stays public; it only reports a point count.
 
 ## API
-
-Three routes. One authenticated write, two public reads.
 
 | Route | Auth | Purpose |
 |---|---|---|
 | `POST /api/ingest` | HMAC | Boat pushes a batch of points |
-| `GET /api/track` | none | Whole track as JSON, for the map |
+| `POST /api/ingest/log` | HMAC | noon-log pushes a log entry with photos |
+| `GET /api/track` | guest password, if on | Whole track as JSON, for the map |
+| `GET /photos/<file>` | guest password, if on | Log photos |
+| `GET /api/session` | none | Who this browser is logged in as |
+| `POST /api/login` | none | `{ password }` → session cookie |
+| `POST /api/logout` | none | Clears the session cookie |
 | `GET /healthz` | none | Liveness |
 
 ### `POST /api/ingest`

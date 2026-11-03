@@ -942,6 +942,88 @@ html, body {
   fill: currentColor;
 }
 
+/* ---- Lock tab: editor login, beside the repo tab ---- */
+/* Same round chip as .repo-tab, but a <button>, so reset the button defaults.
+   Brass when logged in as editor, showing the open lock. */
+.lock-tab {
+  left: 54px;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* display: inline-flex from .repo-tab would otherwise defeat the hidden attribute. */
+.lock-tab[hidden] { display: none; }
+
+.lock-tab .lock-open { display: none; }
+.lock-tab.is-editor .lock-open { display: block; }
+.lock-tab.is-editor .lock-closed { display: none; }
+
+.lock-tab.is-editor {
+  color: var(--brass);
+  border-color: var(--brass);
+}
+
+/* At the docked-card breakpoint the panel covers the bottom edge, so the lock
+   moves to the top-right corner, which is clear there (zoom controls are
+   top-left, attribution bottom-right). Same breakpoint as the panel queries
+   above and MOBILE_QUERY in app.js. */
+@media (max-width: 1200px) {
+  .lock-tab {
+    top: 12px;
+    right: 12px;
+    bottom: auto;
+    left: auto;
+  }
+}
+
+/* ---- Login ---- */
+/* Shares the .modal card. The input and button follow the export picker's
+   look: paper ground, brass on focus/hover. */
+.login-input {
+  display: block;
+  width: 100%;
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--deep);
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--paper-dim);
+  border-radius: 3px;
+  padding: 9px 11px;
+}
+
+.login-input:focus {
+  outline: none;
+  border-color: var(--brass);
+  background: #fff;
+}
+
+.login-error {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  color: var(--buoy);
+}
+
+.login-submit {
+  margin-top: 12px;
+  width: 100%;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--paper);
+  background: var(--deep);
+  border: 1px solid var(--deep);
+  border-radius: 3px;
+  padding: 9px;
+  cursor: pointer;
+}
+
+.login-submit:hover {
+  border-color: var(--brass);
+}
+
 /* ---- Accessibility floors ---- */
 :focus-visible {
   outline: 2px solid var(--brass);

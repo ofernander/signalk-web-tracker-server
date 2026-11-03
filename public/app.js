@@ -116,7 +116,16 @@ const el = {
   logModal: document.getElementById('log-modal'),
   logBackdrop: document.getElementById('log-backdrop'),
   logClose: document.getElementById('log-close'),
-  logModalBody: document.getElementById('log-modal-body')
+  logModalBody: document.getElementById('log-modal-body'),
+  lockTab: document.getElementById('lock-tab'),
+  loginModal: document.getElementById('login-modal'),
+  loginBackdrop: document.getElementById('login-backdrop'),
+  loginForm: document.getElementById('login-form'),
+  loginTitle: document.getElementById('login-title'),
+  loginSub: document.getElementById('login-sub'),
+  loginPassword: document.getElementById('login-password'),
+  loginError: document.getElementById('login-error'),
+  loginCancel: document.getElementById('login-cancel')
 };
 
 const panel = document.getElementById('panel');
@@ -890,7 +899,8 @@ function render(data) {
 // --- panel collapse (mobile only) ---
 // Wide desktop has room for the whole panel as a top bar; anything 1200px and
 // below uses the docked card, which collapses. The breakpoint is duplicated
-// from the CSS (the two @media queries) — if one moves, move all three.
+// from the CSS (the panel's two @media queries and the lock tab's) — if one
+// moves, move all four.
 const MOBILE_QUERY = window.matchMedia('(max-width: 1200px)');
 
 function setCollapsed(collapsed) {
@@ -951,7 +961,7 @@ syncControlOffset();
 // --- export ---
 // Everything below serializes currentPoints — the FILTERED view. What you see
 // on the map is what lands in the file. No server round trip: the client
-// already holds every point, and /api/track is public anyway.
+// already holds every point.
 
 // XML text escaping. The vessel name and env labels come from boat-side config,
 // so they are operator-controlled, not hostile — but they land inside markup
@@ -1233,6 +1243,117 @@ function closePhotoOverlay() {
   }
 }
 
+// --- login ---
+// The server holds the session in an HttpOnly cookie this script can't read;
+// api/session reports what it grants. Two ways in: the track answers 401 when
+// it is behind the guest password (login is then required and can't be
+// dismissed), or the lock icon opens it for the editor.
+
+// Headers every state-changing request must carry — the server's requireFetch
+// rejects anything without them, which is what stops cross-site form posts.
+const FETCH_HEADERS = { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' };
+
+let session = { role: null, guestRequired: false, editorEnabled: false };
+let loginRequired = false;
+
+async function loadSession() {
+  try {
+    const res = await fetch('api/session', { cache: 'no-store' });
+    if (res.ok) session = await res.json();
+  } catch {
+    // Offline: refresh() surfaces that through the server-error box.
+  }
+  syncLockTab();
+}
+
+function syncLockTab() {
+  const editor = session.role === 'editor';
+  const label = editor ? 'Log out of editor' : 'Editor login';
+  el.lockTab.hidden = !session.editorEnabled;
+  el.lockTab.classList.toggle('is-editor', editor);
+  el.lockTab.setAttribute('aria-label', label);
+  el.lockTab.title = label;
+}
+
+function openLogin(required) {
+  if (!el.loginModal.hidden) {
+    // Already open (the user may be mid-typing when a poll gets a 401): only
+    // tighten it to required, never reset what they've entered.
+    if (required) {
+      loginRequired = true;
+      el.loginCancel.hidden = true;
+    }
+    return;
+  }
+  loginRequired = required;
+  el.loginTitle.textContent = required ? 'Private track' : 'Editor login';
+  el.loginSub.textContent = required
+    ? 'Enter the password to view this track.'
+    : 'Log in to edit the track and logs.';
+  el.loginCancel.hidden = required;
+  el.loginError.hidden = true;
+  el.loginPassword.value = '';
+  el.loginModal.hidden = false;
+  el.loginPassword.focus();
+}
+
+function closeLogin() {
+  if (loginRequired) return; // nothing to show behind it
+  el.loginModal.hidden = true;
+}
+
+async function submitLogin(e) {
+  e.preventDefault();
+  let res;
+  try {
+    res = await fetch('api/login', {
+      method: 'POST',
+      headers: FETCH_HEADERS,
+      body: JSON.stringify({ password: el.loginPassword.value })
+    });
+  } catch {
+    res = null;
+  }
+
+  if (res && res.status === 204) {
+    loginRequired = false;
+    el.loginModal.hidden = true;
+    await loadSession();
+    refresh();
+    return;
+  }
+
+  el.loginError.textContent = !res
+    ? 'Could not reach the server.'
+    : res.status === 429
+      ? 'Too many attempts. Try again in 15 minutes.'
+      : 'Wrong password.';
+  el.loginError.hidden = false;
+  el.loginPassword.select();
+}
+
+async function logout() {
+  try {
+    await fetch('api/logout', { method: 'POST', headers: FETCH_HEADERS, body: '{}' });
+  } catch {
+    return; // still logged in; nothing changed
+  }
+  // Start clean: the track already in memory would otherwise stay drawn behind
+  // the guest login. The reload re-runs the normal session check.
+  location.reload();
+}
+
+el.lockTab.addEventListener('click', () => {
+  if (session.role === 'editor') logout();
+  else openLogin(false);
+});
+el.loginForm.addEventListener('submit', submitLogin);
+el.loginCancel.addEventListener('click', closeLogin);
+el.loginBackdrop.addEventListener('click', closeLogin);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !el.loginModal.hidden) closeLogin();
+});
+
 // --- fetch loop ---
 
 // One failed poll is normal — a phone changing towers, a wifi blip. Two in a
@@ -1245,6 +1366,14 @@ async function refresh() {
     // Relative, like photos/ above, so the app also works when a proxy serves
     // it under a sub-path (example.com/tracker/) rather than at the root.
     const res = await fetch('api/track', { cache: 'no-store' });
+    if (res.status === 401) {
+      // Behind the guest password and not (or no longer) logged in. The server
+      // answered, so this is not an outage.
+      consecutiveFails = 0;
+      el.serverError.hidden = true;
+      openLogin(true);
+      return;
+    }
     if (!res.ok) throw new Error(`server returned ${res.status}`);
     const data = await res.json();
     consecutiveFails = 0;
@@ -1257,5 +1386,6 @@ async function refresh() {
 }
 
 readRangeFromURL();
+loadSession();
 refresh();
 setInterval(refresh, POLL_MS);
