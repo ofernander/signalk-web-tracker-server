@@ -184,6 +184,14 @@ function requireViewer(req, res, next) {
   next();
 }
 
+/** Gate for direct edits: the editor only. 401 when logged out, 403 for a guest. */
+function requireEditor(req, res, next) {
+  const role = getRole(req);
+  if (!role) return res.status(401).json({ error: 'login required' });
+  if (role !== 'editor') return res.status(403).json({ error: 'editor only' });
+  next();
+}
+
 /**
  * Cross-site request guard for state-changing browser routes. A form on another
  * site can't set a custom header or send application/json, so requiring both
@@ -241,7 +249,7 @@ function session(req, res) {
 }
 
 module.exports = {
-  requireViewer, requireFetch, login, logout, session,
+  requireViewer, requireEditor, requireFetch, login, logout, session,
   // Exposed for tests.
   sign, verify, matchRole, COOKIE, LOCKOUT_MAX
 };

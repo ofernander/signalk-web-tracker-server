@@ -96,6 +96,13 @@ let drawnPoints = [];
 let allLogs = [];
 let currentLogs = [];
 
+// Set by editor.js once an editor logs in (see loadEditor); null for everyone
+// else. app.js calls into it at a few hook points — the point popup, the log
+// modal, after each render — and skips its own map clicks while editor.picking
+// is true. editor.js runs in this script's global scope and uses its functions
+// and state (map, refresh, drawnPoints, ...) directly.
+let editor = null;
+
 const el = {
   vesselName: document.getElementById('vessel-name'),
   vesselMiles: document.getElementById('vessel-miles'),
@@ -670,6 +677,9 @@ map.on('load', () => {
   // Hit-testing queries rendered features at the cursor, so nothing can sit
   // "on top of" a point and swallow the click.
   map.on('click', LYR_POINTS, (e) => {
+    // While the editor is placing something, a click on a point is a pick, not
+    // a request for its popup (editor.js handles it).
+    if (editor && editor.picking) return;
     const feature = e.features && e.features[0];
     if (!feature) return;
 
@@ -684,10 +694,12 @@ map.on('load', () => {
     const point = drawnPoints[feature.properties.idx];
     if (!point) return;
 
-    new maplibregl.Popup({ closeButton: true, maxWidth: 'none' })
+    const content = buildPopup(point);
+    const popup = new maplibregl.Popup({ closeButton: true, maxWidth: 'none' })
       .setLngLat([point.lon, point.lat])
-      .setDOMContent(buildPopup(point))
+      .setDOMContent(content)
       .addTo(map);
+    if (editor) editor.pointPopup(content, point, popup);
   });
 
   map.on('mouseenter', LYR_POINTS, () => {
@@ -718,6 +730,7 @@ map.on('load', () => {
   });
 
   map.on('click', LYR_LOGS, (e) => {
+    if (editor && editor.picking) return;
     const feature = e.features && e.features[0];
     if (!feature) return;
     const log = currentLogs[feature.properties.idx];
@@ -759,15 +772,18 @@ map.on('load', () => {
  * rows at one lat/lon. This is a DRAW-ONLY transform: it keeps the last row of
  * each run (latest env/timestamp wins in the popup) and never touches
  * currentPoints, so export and the point count stay full-resolution.
+ *
+ * Each drawn point carries runStart, the timestamp of the first row in its run,
+ * so deleting the dot can delete every row it stands for.
  */
 function collapseCoincident(points) {
   const out = [];
   for (const p of points) {
     const prev = out[out.length - 1];
     if (prev && prev.lat === p.lat && prev.lon === p.lon) {
-      out[out.length - 1] = p; // same spot — keep the newer reading
+      out[out.length - 1] = { ...p, runStart: prev.runStart }; // same spot — keep the newer reading
     } else {
-      out.push(p);
+      out.push({ ...p, runStart: p.ts });
     }
   }
   return out;
@@ -838,6 +854,24 @@ function drawTrack(points) {
   }
 }
 
+/**
+ * Empty the map's track layers and drop the vessel marker. drawTrack only runs
+ * when there is something to draw, so without this a track emptied by the
+ * editor (or a range with nothing in it) would leave the old line on screen.
+ */
+function clearTrack() {
+  drawnPoints = [];
+  if (styleReady) {
+    map.getSource(SRC_ROUTE).setData(routeGeoJSON([]));
+    map.getSource(SRC_POINTS).setData(pointsGeoJSON([]));
+    map.getSource(SRC_LOGS).setData(logsGeoJSON([], []));
+  }
+  if (vesselMarker) {
+    vesselMarker.remove();
+    vesselMarker = null;
+  }
+}
+
 function render(data) {
   allPoints = data.points || [];
   allLogs = data.logs || [];
@@ -855,7 +889,9 @@ function render(data) {
     el.vesselMiles.hidden = true;
     el.range.hidden = true;
     el.exportBtn.hidden = true;
+    clearTrack();
     revealMap(); // no position to fly to — show the map rather than a blank page
+    if (editor) editor.afterRender();
     return;
   }
 
@@ -872,7 +908,9 @@ function render(data) {
     el.fixAge.textContent = '';
     el.vesselMiles.hidden = true;
     el.exportBtn.hidden = true;
+    clearTrack();
     revealMap(); // empty selection: keep the map visible (already revealed on load)
+    if (editor) editor.afterRender();
     return;
   }
 
@@ -894,6 +932,8 @@ function render(data) {
   const nm = Math.round(totalNm(currentPoints));
   el.vesselMiles.textContent = `${nm.toLocaleString()} nm`;
   el.vesselMiles.hidden = false;
+
+  if (editor) editor.afterRender();
 }
 
 // --- panel collapse (mobile only) ---
@@ -1184,6 +1224,7 @@ document.addEventListener('keydown', (e) => {
 function openLogModal(log) {
   el.logModalBody.innerHTML = '';
   el.logModalBody.appendChild(buildLogPopup(log));
+  if (editor) editor.logModal(el.logModalBody, log);
   // Scroll to the top in case a previous, longer log left it scrolled down.
   el.logModalBody.scrollTop = 0;
   el.logModal.hidden = false;
@@ -1264,13 +1305,25 @@ async function loadSession() {
     // Offline: refresh() surfaces that through the server-error box.
   }
   syncLockTab();
+  if (session.role === 'editor') loadEditor();
+}
+
+// The editing UI lives in editor.js and is only fetched once an editor has
+// logged in, so viewers never download it. The server enforces the role on
+// every edit; this is only about not shipping the UI to people who can't use it.
+function loadEditor() {
+  if (document.getElementById('editor-script')) return;
+  const script = document.createElement('script');
+  script.id = 'editor-script';
+  script.src = 'editor.js';
+  document.body.appendChild(script);
 }
 
 function syncLockTab() {
-  const editor = session.role === 'editor';
-  const label = editor ? 'Log out of editor' : 'Editor login';
+  const isEditor = session.role === 'editor';
+  const label = isEditor ? 'Log out of editor' : 'Editor login';
   el.lockTab.hidden = !session.editorEnabled;
-  el.lockTab.classList.toggle('is-editor', editor);
+  el.lockTab.classList.toggle('is-editor', isEditor);
   el.lockTab.setAttribute('aria-label', label);
   el.lockTab.title = label;
 }
@@ -1288,7 +1341,7 @@ function openLogin(required) {
   loginRequired = required;
   el.loginTitle.textContent = required ? 'Private track' : 'Editor login';
   el.loginSub.textContent = required
-    ? 'Enter the password to view this track.'
+    ? 'Enter Guest Password.'
     : 'Log in to edit the track and logs.';
   el.loginCancel.hidden = required;
   el.loginError.hidden = true;

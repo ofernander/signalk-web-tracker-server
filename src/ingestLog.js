@@ -119,6 +119,53 @@ function decodePhotos(rawPhotos) {
 }
 
 /**
+ * Write a log and its photos, all-or-nothing. Shared by the boat's route below
+ * and by direct edits (edit.js) — two ways in, one way to store.
+ *
+ * @param {object} log a normalizeLog() result
+ * @param {Array<{ name: string, buf?: Buffer }>} photos in display order. An
+ *   entry with buf is written as a new file; one without keeps an existing file.
+ * @returns {{ stored: boolean }} false if the log already existed and was updated
+ * Throws on failure, after removing any files it wrote.
+ */
+function storeLog(log, photos) {
+  // Photos this log used to have. Anything not in the new set is stale once
+  // the upsert lands, and gets removed after — not before, so a failed write
+  // leaves the previous version intact.
+  const previous = db.getExistingPhotos(log.uuid);
+  const filenames = photos.map(p => p.name);
+
+  // Write files first: a row pointing at a missing file is worse than an
+  // orphaned file no row references.
+  const written = [];
+  let stored;
+  try {
+    fs.mkdirSync(config.photoDir, { recursive: true });
+    for (const p of photos) {
+      if (!p.buf) continue;
+      const dest = path.join(config.photoDir, p.name);
+      fs.writeFileSync(dest, p.buf);
+      written.push(dest);
+    }
+    ({ stored } = db.upsertLog(log, filenames));
+  } catch (error) {
+    // Roll back the files we managed to write — the log is all-or-nothing.
+    for (const f of written) {
+      try { fs.unlinkSync(f); } catch { /* best effort */ }
+    }
+    throw error;
+  }
+
+  // Now safe to drop photos the log no longer references.
+  for (const name of previous) {
+    if (filenames.includes(name)) continue;
+    try { fs.unlinkSync(path.join(config.photoDir, name)); } catch { /* best effort */ }
+  }
+
+  return { stored };
+}
+
+/**
  * @param {(ip: string) => boolean} rateLimited shared with the track ingest route
  */
 function makeHandler(rateLimited) {
@@ -165,58 +212,24 @@ function makeHandler(rateLimited) {
     }
 
     // Filenames are derived from the validated uuid, never from the wire.
-    const filenames = decoded.photos.map((p, i) => `${log.uuid}-${i}.${p.ext}`);
-
-    // Photos this log used to have. Anything not in the new set is stale once
-    // the upsert lands, and gets removed after — not before, so a failed write
-    // leaves the previous version intact.
-    let previous = [];
-    try {
-      previous = db.getExistingPhotos(log.uuid);
-    } catch (error) {
-      console.error(`[ingestLog] db error reading photos: ${error.message}`);
-      return res.status(500).json({ error: 'storage error' });
-    }
-
-    // Write files first: a row pointing at a missing file is worse than an
-    // orphaned file no row references.
-    const written = [];
-    try {
-      fs.mkdirSync(config.photoDir, { recursive: true });
-      decoded.photos.forEach((p, i) => {
-        const dest = path.join(config.photoDir, filenames[i]);
-        fs.writeFileSync(dest, p.buf);
-        written.push(dest);
-      });
-    } catch (error) {
-      // Roll back the files we managed to write — the log is all-or-nothing.
-      for (const f of written) {
-        try { fs.unlinkSync(f); } catch { /* best effort */ }
-      }
-      console.error(`[ingestLog] photo write failed: ${error.message}`);
-      return res.status(500).json({ error: 'storage error' });
-    }
+    const photos = decoded.photos.map((p, i) => ({ name: `${log.uuid}-${i}.${p.ext}`, buf: p.buf }));
 
     let stored;
     try {
-      ({ stored } = db.upsertLog(log, filenames));
+      ({ stored } = storeLog(log, photos));
     } catch (error) {
-      for (const f of written) {
-        try { fs.unlinkSync(f); } catch { /* best effort */ }
-      }
-      console.error(`[ingestLog] db error: ${error.message}`);
+      console.error(`[ingestLog] storage error: ${error.message}`);
       return res.status(500).json({ error: 'storage error' });
     }
 
-    // Now safe to drop photos the log no longer references.
-    for (const name of previous) {
-      if (filenames.includes(name)) continue;
-      try { fs.unlinkSync(path.join(config.photoDir, name)); } catch { /* best effort */ }
-    }
-
-    console.log(`[ingestLog] ${ip}: ${log.uuid} ${stored ? 'stored' : 'updated'}, ${filenames.length} photo(s)`);
-    return res.json({ uuid: log.uuid, stored, photos: filenames.length });
+    console.log(`[ingestLog] ${ip}: ${log.uuid} ${stored ? 'stored' : 'updated'}, ${photos.length} photo(s)`);
+    return res.json({ uuid: log.uuid, stored, photos: photos.length });
   };
 }
 
 module.exports = makeHandler;
+// The validation and storage half, for direct edits (edit.js).
+module.exports.storeLog = storeLog;
+module.exports.normalizeLog = normalizeLog;
+module.exports.decodePhotos = decodePhotos;
+module.exports.MAX_PHOTOS = MAX_PHOTOS;

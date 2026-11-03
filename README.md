@@ -100,6 +100,23 @@ By default the map is public. Two optional passwords change that:
   When the guest password is on, the editor password also works in the guest
   popup. A login lasts 7 days.
 
+### Direct edits
+
+Logged in as the editor, you edit the track and logs from the map:
+
+- **Logs:** the **+** chip, or a click on empty map, starts a new log at that
+  spot with the boat's latest readings. A log's reader has **Edit** and
+  **Delete**. While the form is open, a click on a track point moves the log
+  there and back-dates it to that fix; a click anywhere else (a hike ashore)
+  moves it and keeps the time. Untick *Include boat readings* to leave them
+  off. Photos are resized in the browser before upload.
+- **Points:** a point's popup has **Delete point** and **Add points after**
+  (click the map to draw positions into the gap, then Done). With the date
+  range narrowed, **Delete N points in range** clears that span; logs stay.
+
+Edits write to the same storage as the boat, and the last write wins: if the
+boat re-publishes a log you edited, its version replaces yours.
+
 Logging in sets a signed, HttpOnly cookie — no password is stored in the
 browser. To log everyone out, change the password and restart: existing
 logins for that password stop working. Five wrong passwords from one address

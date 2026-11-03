@@ -7,6 +7,7 @@
  *   GET  /api/session     who the browser is logged in as (session.js)
  *   POST /api/login       password -> signed session cookie
  *   POST /api/logout      clears the session cookie
+ *   POST /api/edit/*      direct edits, editor login only (edit.js)
  *   GET  /api/track       read-only JSON for the map (guest-gated when enabled)
  *   GET  /photos/*        log photos, served off disk (guest-gated when enabled)
  *   GET  /*               static map UI from public/
@@ -28,6 +29,7 @@ const ingestHandler = require('./ingest');
 const makeLogHandler = require('./ingestLog');
 const trackHandler = require('./api');
 const session = require('./session');
+const edit = require('./edit');
 
 /** Escape a string for safe interpolation into HTML text and attribute values. */
 function escapeHtml(s) {
@@ -98,6 +100,15 @@ function start() {
   app.get('/api/session', session.session);
   app.post('/api/login', express.json({ limit: '1kb' }), session.requireFetch, session.login);
   app.post('/api/logout', express.json({ limit: '1kb' }), session.requireFetch, session.logout);
+
+  // Direct edits (edit.js): the editor's way into the same storage the boat
+  // writes through. The 5mb limit covers new photos, base64'd like the boat's.
+  const editJson = express.json({ limit: '5mb' });
+  const editGuards = [editJson, session.requireFetch, session.requireEditor];
+  app.post('/api/edit/log', ...editGuards, edit.saveLog);
+  app.post('/api/edit/log/delete', ...editGuards, edit.deleteLog);
+  app.post('/api/edit/points/delete', ...editGuards, edit.deletePoints);
+  app.post('/api/edit/points/add', ...editGuards, edit.addPoints);
 
   // Read-only track data. Public unless the guest password is on.
   app.get('/api/track', session.requireViewer, trackHandler);
