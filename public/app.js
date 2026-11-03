@@ -3,28 +3,32 @@
    Fetches /api/track, draws the route + live position on a MapLibre
    map, and polls for updates. Read-only; no writes ever happen here.
 
-   Basemap: custom style (public/map_style.json) — a Maputnik fork of OSM
-   Liberty, repointed at OpenFreeMap's tiles/sprites/glyphs. No API key.
-   Overlay: OpenSeaMap seamarks — buoys, lights, anchorages, traffic
-   separation schemes. The seamarks are what make this read as a chart;
-   the basemap underneath has almost no marine detail.
+   Basemap: Open Waters Seamap (openwaters.io/charts/seamap) — one hosted style
+   carrying the base map, bathymetry and nautical chart symbology (buoys,
+   lights, traffic separation schemes). No API key. CC BY 4.0; the style
+   supplies its own attribution.
    ============================================================ */
 
 'use strict';
 
 const POLL_MS = 60 * 1000;                 // refresh cadence
 
-const BASEMAP_STYLE = '/map_style.json';
-const SEAMARK_TILES = 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png';
+const BASEMAP_STYLE = 'https://tiles.openwaters.io/seamap/style.json';
+
+// Used only if the hosted chart style can't be fetched: bare water in Seamap's
+// own background colour, so the track still has something to draw on.
+const FALLBACK_STYLE = {
+  version: 8,
+  sources: {},
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#e9f7ff' } }]
+};
 
 // Source/layer ids. MapLibre addresses everything by string id.
 const SRC_ROUTE = 'route';
 const SRC_POINTS = 'points';
-const SRC_SEAMARK = 'seamark';
 const SRC_LOGS = 'logs';
 const LYR_ROUTE = 'route-line';
 const LYR_POINTS = 'point-circles';
-const LYR_SEAMARK = 'seamark-tiles';
 const LYR_LOGS = 'log-circles';
 
 // --- map setup ---
@@ -38,17 +42,39 @@ const map = new maplibregl.Map({
   attributionControl: false
 });
 
+// The chart style is hosted by a third party. If it fails to load, 'load' never
+// fires, the track layers are never added, and the map never fades in. Swap to
+// the fallback so the route still draws. Only errors before 'style.load' mean
+// the style itself failed — tile errors (e.g. empty elevation tiles over open
+// ocean 404) arrive after it, and the listener is gone by then so MapLibre's
+// default console logging of those resumes.
+function onStyleError(e) {
+  console.error('[map] chart style failed to load, using fallback', e.error);
+  map.off('error', onStyleError);
+  map.setStyle(FALLBACK_STYLE);
+}
+map.on('error', onStyleError);
+map.once('style.load', () => map.off('error', onStyleError));
+
 map.addControl(new maplibregl.NavigationControl(), 'top-left');
 // Collapsed attribution: a compact ⓘ button, bottom-right, that expands on
-// click. Keeps the required OSM / OpenSeaMap / OpenFreeMap credits reachable
+// click. Keeps the required OSM / Open Waters credits reachable
 // without the always-open bar taking a strip of the map.
 map.addControl(new maplibregl.AttributionControl({ compact: true }));
 
 // The live-position buoy. A DOM element positioned by MapLibre — the only
 // marker that isn't drawn on the GL canvas.
 let vesselMarker = null;
-let hasFitOnce = false;
+let hasFitOnce = false;   // whole-extent framing; re-armed on each range change
+let initialView = true;   // the very first draw centers on the latest position
 let styleReady = false;
+
+// First-load intro (see drawTrack): the map opens on a wide overview centered
+// on the boat — enough to show where in the world it is — then animates in to
+// the working zoom. The user can zoom out to the whole track afterward.
+const OVERVIEW_ZOOM = 5;         // wide "where am I" view shown first
+const INITIAL_ZOOM = 9;          // zoom the intro settles on
+const INTRO_DURATION_MS = 2200;  // overview -> INITIAL_ZOOM animation length
 
 // The most recent points array from the server. Point features carry only an
 // index into this; the popup looks the real object up here. Keeps nested env
@@ -595,23 +621,6 @@ function snapToRoute(lon, lat, routePoints) {
 // Sources and layers can only be added once the style document has loaded.
 
 map.on('load', () => {
-  // Seamark raster overlay: buoys, lights, anchorages, traffic separation.
-  // Transparent PNGs over the basemap. The source has no data below z7.
-  map.addSource(SRC_SEAMARK, {
-    type: 'raster',
-    tiles: [SEAMARK_TILES],
-    tileSize: 256,
-    minzoom: 7,
-    maxzoom: 17,
-    attribution: '&copy; <a href="https://www.openseamap.org/">OpenSeaMap</a> contributors'
-  });
-  map.addLayer({
-    id: LYR_SEAMARK,
-    type: 'raster',
-    source: SRC_SEAMARK,
-    paint: { 'raster-opacity': 0.8 }
-  });
-
   map.addSource(SRC_ROUTE, {
     type: 'geojson',
     data: routeGeoJSON([])
@@ -622,7 +631,7 @@ map.on('load', () => {
     source: SRC_ROUTE,
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: {
-      'line-color': '#2e6f8e',
+      'line-color': '#0b2b3a',
       'line-width': 3,
       'line-opacity': 0.9
     }
@@ -637,10 +646,10 @@ map.on('load', () => {
     type: 'circle',
     source: SRC_POINTS,
     paint: {
-      'circle-radius': 5,
-      'circle-color': '#2e6f8e',
-      'circle-opacity': 0.9,
-      'circle-stroke-width': 1,
+      'circle-radius': 4,
+      'circle-color': '#ffffff',
+      'circle-opacity': 0.95,
+      'circle-stroke-width': 2,
       'circle-stroke-color': '#0b2b3a'
     }
   });
@@ -692,7 +701,7 @@ map.on('load', () => {
       'circle-color': '#c9a227',
       'circle-opacity': 0.95,
       'circle-stroke-width': 2,
-      'circle-stroke-color': '#eae3d2'
+      'circle-stroke-color': '#0b2b3a'
     }
   });
 
@@ -753,6 +762,15 @@ function collapseCoincident(points) {
 }
 
 /**
+ * Fade the map in. Idempotent — the map starts hidden (opacity 0) and this adds
+ * the class that reveals it, called at the first positioned frame so the [0,0]
+ * default is never shown. Safe to call more than once.
+ */
+function revealMap() {
+  map.getContainer().classList.add('is-ready');
+}
+
+/**
  * Push the whole track to the map. Unlike the old Leaflet version there is no
  * incremental append and no drawn-count bookkeeping: setData replaces the
  * source's contents outright, so a track that grows, shrinks, or is wiped
@@ -779,8 +797,26 @@ function drawTrack(points) {
       .addTo(map);
   }
 
-  // Fit to the whole route once on first load, then leave the user's view alone.
-  if (!hasFitOnce && points.length > 0) {
+  if (initialView && drawn.length > 0) {
+    // First page load: a quick zoom-in intro. Open on a wide overview centered
+    // on the boat (regional "where am I" context), then animate in to the
+    // working zoom. Fitting the whole track instead zooms out so far, as a
+    // voyage grows, that the current position needs a manual pan to find — and
+    // the live location is what you open the page to see. Same center
+    // throughout, so flyTo reads as a straight zoom-in. Range framing (below)
+    // still fits the whole extent. flyTo respects prefers-reduced-motion: those
+    // users get an instant jump to INITIAL_ZOOM instead of the animation.
+    //
+    // The map is kept hidden (see #map CSS) until this jumpTo positions it, so
+    // the first visible frame is the overview above the boat — never the [0,0]
+    // default the map is created on. Reveal AFTER jumpTo, BEFORE flyTo.
+    map.jumpTo({ center: here, zoom: OVERVIEW_ZOOM });
+    revealMap();
+    map.flyTo({ center: here, zoom: INITIAL_ZOOM, duration: INTRO_DURATION_MS });
+    initialView = false;
+    hasFitOnce = true; // this draw is handled — don't also fit-bounds
+  } else if (!hasFitOnce && points.length > 0) {
+    // A new date range is a new extent worth framing whole.
     const bounds = points.reduce(
       (b, p) => b.extend([p.lon, p.lat]),
       new maplibregl.LngLatBounds([points[0].lon, points[0].lat], [points[0].lon, points[0].lat])
@@ -807,6 +843,7 @@ function render(data) {
     el.vesselMiles.hidden = true;
     el.range.hidden = true;
     el.exportBtn.hidden = true;
+    revealMap(); // no position to fly to — show the map rather than a blank page
     return;
   }
 
@@ -823,6 +860,7 @@ function render(data) {
     el.fixAge.textContent = '';
     el.vesselMiles.hidden = true;
     el.exportBtn.hidden = true;
+    revealMap(); // empty selection: keep the map visible (already revealed on load)
     return;
   }
 

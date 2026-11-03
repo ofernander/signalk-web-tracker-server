@@ -7,11 +7,10 @@
    behind it is history.
 
    Palette pulled from nautical charts, not the usual dashboard defaults:
-     --deep    #0b2b3a  chart-sea ink (panel, text)
+     --deep    #0b2b3a  chart-sea ink (panel, text, the plotted track)
      --hull    #123b4f  slightly lifted sea
      --paper   #eae3d2  weathered chart paper (panel ground)
      --buoy    #e4572e  buoy/port-hand red — the live position marker
-     --wake    #2e6f8e  the vessel's trail
      --brass   #c9a227  brasswork accent, used sparingly
    ============================================================ */
 
@@ -21,7 +20,6 @@
   --paper: #eae3d2;
   --paper-dim: #d8cfb8;
   --buoy: #e4572e;
-  --wake: #2e6f8e;
   --brass: #c9a227;
 
   --panel-w: 380px;
@@ -41,6 +39,14 @@ html, body {
   position: absolute;
   inset: 0;
   z-index: 1;
+  /* Hidden until the first positioned frame (see revealMap / drawTrack). The
+     map is created centered on [0,0] (the Gulf of Guinea) and would otherwise
+     flash that default world view before the vessel position lands. */
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+#map.is-ready {
+  opacity: 1;
 }
 
 /* ---- Side panel: a brass-edged chart plate over the map ---- */
