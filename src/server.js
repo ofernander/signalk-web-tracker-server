@@ -30,6 +30,7 @@ const makeLogHandler = require('./ingestLog');
 const trackHandler = require('./api');
 const session = require('./session');
 const edit = require('./edit');
+const telemetry = require('./telemetry');
 
 /** Escape a string for safe interpolation into HTML text and attribute values. */
 function escapeHtml(s) {
@@ -142,9 +143,12 @@ function start() {
     console.log(`[server] listening on :${config.port}`);
   });
 
+  const usageStats = telemetry.start();
+
   // Graceful shutdown so the sqlite handle closes cleanly.
   function shutdown(signal) {
     console.log(`[server] ${signal} received, shutting down`);
+    usageStats.stop();
     server.close(() => {
       db.close();
       process.exit(0);

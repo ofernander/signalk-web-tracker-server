@@ -107,6 +107,7 @@ All via `.env`. See `.env.example` for the full list.
 | `GUEST_PASSWORD_ENABLED` | `false` | Put the track behind a password. See [Privacy and logins](#privacy-and-logins). |
 | `GUEST_PASSWORD` | — | Required when `GUEST_PASSWORD_ENABLED=true`. |
 | `EDITOR_PASSWORD` | — | Editor login. Empty = off. At least 12 characters. |
+| `TELEMETRY` | `true` | Anonymous usage statistics; `false` turns them off. See [Usage statistics / Telemetry](#usage-statistics--telemetry). |
 
 ## Privacy and logins
 By default the map is public. Two optional passwords change that:
@@ -305,3 +306,22 @@ docker compose down
 rm data/web-tracker-server.db
 docker compose up -d
 ```
+
+## Usage statistics / Telemetry
+Out of mostly pure curiosity this app collects and sends anonymous usage statistics which includes the following.
+
+What is sent:
+- A random ID generated on first run (not derived from your device, account or anything about you)
+- The app version, and whether it runs in Docker or directly on Node.js
+- Node.js major version, operating system and CPU architecture
+- App specific settings:
+  - whether the guest password and the editor login are turned on (never the passwords themselves)
+  - the chart depth unit (feet, metres or fathoms)
+  - the rough size of the track and the log book, as a range such as "1k-10k" points (never the positions or the entries)
+- Your IP address, stored with each ping for up to 30 days solely to detect and block abuse, then erased. It is never shown in any statistics.
+
+What is **not** sent: names, location data/position, vessel name, MMSI, track, log entries or photos, your shared key or passwords, or ANY other personal data.
+
+Data collected is never given to a 3rd party in any form.
+
+>**To turn telemetry off: set `TELEMETRY=false` in `.env` (on shared hosting, in the app's environment variables) and restart the app.**

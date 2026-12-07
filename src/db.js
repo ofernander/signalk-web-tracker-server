@@ -201,6 +201,11 @@ function getCount() {
   return row ? row.n : 0;
 }
 
+function getLogCount() {
+  const row = db.prepare('SELECT COUNT(*) AS n FROM logs').get();
+  return row ? row.n : 0;
+}
+
 /**
  * Great-circle distance in meters between two lat/lon pairs. Mirrors the
  * plugin's haversine (lib/distance.js) so the server measures movement the same
@@ -369,7 +374,7 @@ function close() {
 }
 
 module.exports = {
-  init, ingestBatch, getTrack, getCount, close,
+  init, ingestBatch, getTrack, getCount, getLogCount, close,
   upsertLog, getLogs, getLog, getExistingPhotos, deleteLog,
   deletePoints, hasPointAt, getNextPointTs
 };
