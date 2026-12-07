@@ -6,9 +6,11 @@ FROM node:24-slim
 
 WORKDIR /app
 
-# Install production dependencies first for better layer caching.
-COPY package.json package-lock.json* ./
-RUN npm install --omit=dev
+# Install production dependencies first for better layer caching. npm ci
+# installs exactly what the lockfile pins, so every build of a commit gets the
+# same dependencies.
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
 # Copy application source.
 COPY src ./src

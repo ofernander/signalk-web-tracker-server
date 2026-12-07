@@ -11,10 +11,12 @@ Or, without a server of your own: a shared web host whose control panel can run
 Node.js apps — see [Shared hosting (cPanel)](#shared-hosting-cpanel).
 
 ## Install
+The image is published to GitHub Container Registry for `amd64` and `arm64`,
+so you only need two files:
 ```bash
-git clone https://github.com/ofernander/signalk-web-tracker-server.git
-cd signalk-web-tracker-server
-cp .env.example .env
+mkdir signalk-web-tracker-server && cd signalk-web-tracker-server
+curl -fsSLO https://raw.githubusercontent.com/ofernander/signalk-web-tracker-server/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/ofernander/signalk-web-tracker-server/main/.env.example -o .env
 ```
 
 Set `SHARED_KEY` to a long random string:
@@ -28,11 +30,30 @@ Set `VESSEL_NAME` to whatever should title the map.
 Then:
 ```bash
 mkdir -p data
-docker compose up -d --build
+docker compose up -d
 ```
 
 `mkdir -p data` first, or Docker creates it root-owned. The container publishes
 to host port 8080.
+
+### Updating
+```bash
+docker compose pull
+docker compose up -d
+```
+
+`latest` follows the `main` branch. To stay on a release, change the image tag
+in `docker-compose.yml` to a version such as `:0.4.0` (or `:0.4` for its
+patch updates).
+
+### Build from source
+```bash
+git clone https://github.com/ofernander/signalk-web-tracker-server.git
+cd signalk-web-tracker-server
+cp .env.example .env
+```
+In `docker-compose.yml`, replace the `image:` line with `build: .`, then
+`docker compose up -d --build`.
 
 ## Shared hosting (cPanel)
 Docker is the recommended install. If you only have a shared web host, it can

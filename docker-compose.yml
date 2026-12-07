@@ -1,8 +1,7 @@
 services:
   signalk-web-tracker-srv:
-    build: .
+    image: ghcr.io/ofernander/signalk-web-tracker-server:latest
     container_name: signalk-web-tracker-srv
-    image: signalk-web-tracker-srv
     restart: unless-stopped
     env_file:
       - .env
