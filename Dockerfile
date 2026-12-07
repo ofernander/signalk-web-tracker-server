@@ -24,7 +24,5 @@ VOLUME ["/app/data"]
 EXPOSE 8080
 
 ENV NODE_ENV=production
-# Reported by telemetry so Docker and cPanel installs can be told apart.
-ENV TRACKER_RUNTIME=docker
 
 CMD ["node", "src/server.js"]

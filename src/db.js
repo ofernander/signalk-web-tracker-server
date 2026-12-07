@@ -28,6 +28,9 @@ function init() {
   const dir = path.dirname(config.dbPath);
   fs.mkdirSync(dir, { recursive: true });
 
+  // Removes the install ID left by the usage telemetry that older versions ran.
+  try { fs.rmSync(path.join(dir, 'thoth-install-id'), { force: true }); } catch { /* ignore */ }
+
   db = new Database(config.dbPath);
 
   db.exec(`
@@ -201,11 +204,6 @@ function getCount() {
   return row ? row.n : 0;
 }
 
-function getLogCount() {
-  const row = db.prepare('SELECT COUNT(*) AS n FROM logs').get();
-  return row ? row.n : 0;
-}
-
 /**
  * Great-circle distance in meters between two lat/lon pairs. Mirrors the
  * plugin's haversine (lib/distance.js) so the server measures movement the same
@@ -374,7 +372,7 @@ function close() {
 }
 
 module.exports = {
-  init, ingestBatch, getTrack, getCount, getLogCount, close,
+  init, ingestBatch, getTrack, getCount, close,
   upsertLog, getLogs, getLog, getExistingPhotos, deleteLog,
   deletePoints, hasPointAt, getNextPointTs
 };

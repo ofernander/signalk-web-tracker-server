@@ -110,14 +110,7 @@ const config = {
   guestPassword: process.env.GUEST_PASSWORD || '',
 
   // Editor login for direct edits. Empty turns the editor login off.
-  editorPassword: process.env.EDITOR_PASSWORD || '',
-
-  // Anonymous usage statistics (telemetry.js). On unless TELEMETRY=false.
-  telemetry: optionalBool('TELEMETRY', true),
-
-  // How this copy is run, for telemetry: the Dockerfile sets TRACKER_RUNTIME,
-  // anything else (cPanel, plain node) is reported as node.
-  runtime: process.env.TRACKER_RUNTIME === 'docker' ? 'docker' : 'node'
+  editorPassword: process.env.EDITOR_PASSWORD || ''
 };
 
 // The editor can change data, so its password has a floor; the guest password
