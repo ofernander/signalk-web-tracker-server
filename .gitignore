@@ -9,3 +9,4 @@ node_modules/
 .env
 data/
 docker-compose.override.yml
+rsync_exclude.txt
